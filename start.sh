@@ -1,12 +1,42 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-GODOT_BIN="$DIR/../Godot_v4.5.1"
-
-if [[ -x "$GODOT_BIN" ]]; then
-  exec "$GODOT_BIN" --path "$DIR"
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ "${1:-}" == --release ]]; then
+  shift
+  binary="$root/builds/linux/ShatterShot.x86_64"
+  if [[ ! -x "$binary" || ! -f "$root/builds/linux/ShatterShot.pck" ]]; then
+    echo "Build the Linux release first. See EXPORTING.md." >&2
+    exit 1
+  fi
 else
-  echo "Godot executable not found at $GODOT_BIN"
-  exit 1
+  binary="${GODOT_BIN:-}"
+  if [[ -z "$binary" ]]; then
+    for candidate in "$root/../Godot_v4.5.1" "$root/builds/tools/Godot_v4.5.1" godot; do
+      if command -v "$candidate" >/dev/null; then
+        binary="$candidate"
+        break
+      fi
+    done
+  fi
+  if ! binary="$(command -v "$binary")" || [[ ! -x "$binary" ]]; then
+    echo "Set GODOT_BIN to an executable Godot 4.5.1 binary." >&2
+    exit 1
+  fi
+  if [[ "$binary" != /* ]]; then binary="$PWD/$binary"; fi
+  if [[ "${1:-}" == --print-binary ]]; then
+    echo "$binary"
+    exit
+  fi
+  cache="$root/.godot/global_script_class_cache.cfg"
+  if [[ " $* " != *" --import "* ]] && {
+    [[ ! -e "$cache" ]] || [[ -n "$(find "$root/scripts" "$root/assets" -type f -newer "$cache" -print -quit)" ]]
+  }; then
+    "$binary" --path "$root" --headless --import
+  fi
 fi
+flags=()
+if [[ -d /mnt/wslg && -n "${WAYLAND_DISPLAY:-}" && " $* " != *" --headless "* && " $* " != *" --display-driver "* ]]; then
+  flags=(--display-driver wayland --rendering-method gl_compatibility --rendering-driver opengl3_es)
+fi
+exec "$binary" --path "$root" "${flags[@]}" "$@"

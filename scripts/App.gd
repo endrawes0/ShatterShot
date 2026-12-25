@@ -306,7 +306,9 @@ func _apply_saved_settings() -> void:
 	_settings_ball_speed_multiplier = clampf(_settings_ball_speed_multiplier, 0.5, 1.5)
 	_settings_paddle_speed_multiplier = clampf(_settings_paddle_speed_multiplier, 0.5, 1.5)
 	_audio_call("set_audio_levels", [audio_master, audio_music, audio_sfx])
-	_apply_graphics_settings()
+	# Explicit launch flags override saved preferences for this session only.
+	var args: PackedStringArray = OS.get_cmdline_args()
+	_apply_graphics_settings(not (args.has("--windowed") or args.has("--fullscreen") or args.has("--resolution")))
 
 func _apply_global_theme() -> void:
 	if get_tree() == null or get_tree().root == null:
@@ -473,9 +475,10 @@ func _connect_window_signals() -> void:
 		if not root.size_changed.is_connected(_refresh_layout_cache):
 			root.size_changed.connect(_refresh_layout_cache)
 
-func _apply_graphics_settings() -> void:
-	DisplayServer.window_set_mode(_settings_window_mode)
-	if _settings_window_mode == DisplayServer.WINDOW_MODE_WINDOWED:
+func _apply_graphics_settings(apply_window: bool = true) -> void:
+	if apply_window:
+		DisplayServer.window_set_mode(_settings_window_mode)
+	if apply_window and _settings_window_mode == DisplayServer.WINDOW_MODE_WINDOWED:
 		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
 		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_RESIZE_DISABLED, false)
 		if _settings_resolution.x > 0 and _settings_resolution.y > 0:
