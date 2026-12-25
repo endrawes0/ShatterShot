@@ -64,6 +64,7 @@ func _run() -> void:
 	game.deck_manager.deck[0]["upgraded"] = true
 	game.ball_mod_counts["pierce"] = 2
 	game.run.relics.append("test_relic")
+	game.card_pool.reverse()
 	game.pending_next_encounter_bonus_balls = 3
 	game.encounter_manager.bonus_rng.randi()
 	game._reset_deck_for_next_floor()
@@ -89,6 +90,7 @@ func _run() -> void:
 	_check(game.run.hp == saved.run.hp and game.run.gold == saved.run.gold, "Restore discards mid-room changes")
 	_check(game.run_rng.state == saved.rng and game.encounter_manager.bonus_rng.state == saved.bonus_rng, "Both RNG states restored")
 	_check(game.deck_manager.deck == saved.deck and game.deck_manager.next_card_instance_id == saved.next_id, "Upgrades and instance IDs survive")
+	_check(game.card_pool == saved.pool, "Reward pool order survives resume")
 	_check(game.run.relics == ["test_relic"], "Typed relic list persists")
 	_check(game.ball_mod_counts == saved.mods and game.pending_next_encounter_bonus_balls == 3, "Mods and reserve restored")
 	game._enter_room("combat")
@@ -136,6 +138,10 @@ func _run() -> void:
 	app.show_test_lab()
 	app.end_run_to_menu()
 	_check(app.run_archive.checkpoint.seed == SEED and app.run_archive.history.size() == 2, "Test lab preserves save")
+	DirAccess.rename_absolute(SAVE, SAVE + ".tmp")
+	await _reload()
+	_check(app.has_saved_run() and app.run_archive.checkpoint.run.difficulty == 1, "Interrupted rename recovers staged data")
+	DirAccess.rename_absolute(SAVE + ".tmp", SAVE)
 	_damage(SAVE)
 	await _reload()
 	_check(app.has_saved_run() and not app.run_archive.notice.is_empty(), "Bad checksum recovers backup")
@@ -147,6 +153,15 @@ func _run() -> void:
 	_damage(SAVE + ".bak")
 	await _reload()
 	_check(not app.has_saved_run() and not app.run_archive.notice.is_empty(), "Corrupt copies safely rejected")
+	_clean()
+	var future: String = Marshalls.variant_to_base64({"version": 999})
+	var file: FileAccess = FileAccess.open(SAVE, FileAccess.WRITE)
+	file.store_line(future.sha256_text())
+	file.store_string(future)
+	file.close()
+	await _reload()
+	_check(not app.has_saved_run() and not app.run_archive.abandon(), "Newer version opens read-only")
+	_check(FileAccess.get_file_as_string(SAVE).ends_with(future), "Newer version never overwritten")
 	_clean()
 	for player: Node in root.get_node("Audio").get_children():
 		if player is AudioStreamPlayer:

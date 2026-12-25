@@ -32,7 +32,7 @@ static func capture(game: GameRun) -> Dictionary:
 		"run": values, "seed": game.run_seed, "rng": game.run_rng.state,
 		"bonus_rng": game.encounter_manager.bonus_rng.state,
 		"act": map.active_act_index, "route": map.discovered_rooms.keys(),
-		"deck": game.deck_manager.deck, "next_id": game.deck_manager.next_card_instance_id,
+		"pool": game.card_pool, "deck": game.deck_manager.deck, "next_id": game.deck_manager.next_card_instance_id,
 		"draw": game.deck_manager.draw_pile.map(func(card: Dictionary) -> int: return card.id),
 		"mods": game.ball_mod_counts, "active_mod": game.active_ball_mod,
 		"persist": game.persist_ball_mods, "reserve": game.pending_next_encounter_bonus_balls,
@@ -61,9 +61,9 @@ static func valid(data: Dictionary) -> bool:
 			return false
 	if data.run.hp <= 0 or data.run.hp > data.run.max_hp or data.run.get("difficulty") not in [0, 1]:
 		return false
-	if not data.run.get("relics") is Array or not data.get("route") is Array:
+	if not data.run.get("relics") is Array or not data.get("route") is Array or not data.get("pool") is Array:
 		return false
-	for id: Variant in data.route + data.run.relics:
+	for id: Variant in data.route + data.run.relics + data.pool:
 		if not id is String or id.is_empty():
 			return false
 	for key: Variant in data.mods:
@@ -92,6 +92,9 @@ static func restore(game: GameRun, data: Dictionary) -> bool:
 	for card: Dictionary in data.deck:
 		if not game.card_data.has(card.card_id):
 			return false
+	for id: String in data.pool:
+		if not game.card_data.has(id):
+			return false
 	map.set_active_act(data.act)
 	for id: String in data.route:
 		if map._find_room(id).is_empty():
@@ -103,6 +106,9 @@ static func restore(game: GameRun, data: Dictionary) -> bool:
 		game.run.set(key, data.run[key])
 	game.run.difficulty = data.run.difficulty
 	game.run.relics.assign(data.run.relics)
+	# New unlocks are appended during play. Rebuilding from the catalog may
+	# yield a different order and silently change the next seeded reward.
+	game.card_pool.assign(data.pool)
 	var deck: DeckManager = game.deck_manager
 	deck.deck.assign(data.deck.duplicate(true))
 	deck.next_card_instance_id = data.next_id

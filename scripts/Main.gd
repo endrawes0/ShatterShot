@@ -665,7 +665,7 @@ func _initialize_run() -> void:
 	_update_labels()
 
 func can_archive() -> bool:
-	return self == App.run_instance and not practice_mode and not test_lab_entry
+	return self == App.run_instance and not practice_mode and not _practice_pending and not test_lab_entry
 
 func _start_run() -> void:
 	run.gold = 60
@@ -1939,13 +1939,13 @@ func _play_card(instance_id: int) -> void:
 		info_label.text = result.error
 		readout.refresh()
 		return
+	run.cards_played += 1
 	var card_id: String = result.card_id
 	hud_controller.play_feedback(instance_id)
 	readout.card_played(card_id)
 	_apply_card_resolution(result)
 	if is_queued_for_deletion():
 		return
-	run.cards_played += 1
 	if unlock_manager != null:
 		var newly_unlocked: Array[String] = unlock_manager.record_card_played(card_id)
 		if not newly_unlocked.is_empty():

@@ -34,11 +34,14 @@ func _init(path: String = "user://runs.dat") -> void:
 
 func _read(path: String) -> Dictionary:
 	var file: FileAccess = FileAccess.open(path, FileAccess.READ)
-	if file == null or file.get_length() > MAX_BYTES:
+	if file == null or file.get_length() <= 65 or file.get_length() > MAX_BYTES:
 		return {}
-	var checksum: String = file.get_line()
-	var body: String = file.get_line()
-	if body.is_empty() or body.sha256_text() != checksum:
+	# Only ASCII is valid here. Avoid decoding corrupt bytes as UTF-8.
+	var checksum: String = file.get_buffer(64).get_string_from_ascii()
+	if file.get_8() != 10:
+		return {}
+	var body: String = file.get_buffer(file.get_length() - 65).get_string_from_ascii()
+	if body.length() != file.get_length() - 65 or body.sha256_text() != checksum:
 		return {}
 	var data: Variant = Marshalls.base64_to_variant(body, false)
 	if not data is Dictionary or not data.get("version") is int:
@@ -56,8 +59,10 @@ func _read(path: String) -> Dictionary:
 		if not record is Dictionary or not record.get("won") is bool or not record.get("date") is String:
 			return {}
 		for key: String in RunSnapshot.STATS + ["seed", "act", "floor", "gold", "deck_size", "difficulty"]:
-			if not record.get(key) is int:
+			if not record.get(key) is int or record[key] < 0:
 				return {}
+		if record.seed == 0 or record.act == 0 or record.difficulty > 1:
+			return {}
 	return data
 
 func save_room(game: GameRun, first_room: bool = false) -> bool:
