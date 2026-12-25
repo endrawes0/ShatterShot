@@ -253,6 +253,7 @@ func grant_relic() -> void:
 	_notice.add_theme_color_override("font_outline_color", Color("05151f"))
 	_notice.add_theme_constant_override("outline_size", 6)
 	game.hud.add_child(_notice)
+	game.hud.move_child(_notice, _veil.get_index())
 	_notice.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	_notice.position.y = 72
 	var fade: Tween = _notice.create_tween()

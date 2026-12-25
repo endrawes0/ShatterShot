@@ -10,7 +10,16 @@
 - On WSLg, the launcher and windowed MCP player prefer the local XWayland socket and Mesa D3D12 when available. This bypasses the native Wayland startup hang and ignores legacy indirect GL settings for the game process. Try `LIBGL_ALWAYS_SOFTWARE=1 ./start.sh --release --windowed` for software rendering. An explicit `--display-driver` bypasses automatic display selection.
 
 ## Verification
-Run `tests/run.sh` on Linux with Godot 4.5.1 and GNU `timeout`. The suite copies the game to a temporary project with isolated user data. It imports assets, validates scenes, exercises physics and gameplay, and tests all three desktop packs. It requires no export templates. The route test selects map actions and applies scripted brick damage to cover the three-act progression. It does not measure player difficulty or real-time frame rate.
+Run `tests/run.sh` on Linux with Godot 4.5.1 and GNU `timeout`. The suite copies the game to a temporary project with isolated user data. It imports assets, validates scenes, exercises physics and gameplay, and tests all three desktop packs. It requires no export templates. The route test selects map actions and applies scripted brick damage to cover the three-act progression. The input pilot also plays through actual movement, launches and menu actions. The suite checks card rules, encounters, checkpoint recovery, inventory, HUD forecasts, dense multiball physics and quit paths. Each suite gets isolated user data.
+
+For a longer balance run, use an imported project and a disposable data directory. The pilot prints the three route outcomes and a 48-ball stress summary. The 36,000-tick limit per seed bounds runtime and may interrupt a live run. These fixed-step runs do not measure real-time FPS.
+
+```bash
+work="$(mktemp -d)"
+XDG_DATA_HOME="$work" "$(./start.sh --print-binary)" --headless --fixed-fps 60 --script tests/pilot.gd -- --extended --seed=12345
+```
+
+`EncounterBoard` owns formation rules. `EncounterCompletion` settles room rewards. `Journey` manages workshops, events, relics and inventory. `CardContext` holds encounter effects, and `CardFeedback` and `CombatReadout` provide forecasts. The archive stores a versioned room snapshot and the last 30 results in `user://runs.dat` with temporary and backup files. Practice and the test lab do not checkpoint.
 
 The CI workflow runs the same checks. Run the native builds on each target OS before distribution.
 

@@ -34,7 +34,7 @@ A single-player Godot project that fuses Breakout-style paddle/ball action with 
 ## Combat Details
 - Bricks are spawned in patterns (grid, stagger, pyramid, zigzag, ring) with scaling HP and variant modifiers.
 - Threat is the sum of remaining brick HP plus encounter modifiers; taking too much threat ends the run.
-- Elite rooms scale faster; boss rooms add a core cluster with stronger brick variants.
+- Elites grant relics. Act bosses rotate shields, alternate exposed wings, or link their cores.
 - Brick variants:
   - Shielded sides that negate hits from specific directions.
   - Regen-on-drop to grow HP after a ball is lost.
@@ -53,7 +53,9 @@ A single-player Godot project that fuses Breakout-style paddle/ball action with 
 ## Progression
 - Rewards after combat offer new cards; you can skip the reward to keep your deck lean.
 - Shops sell cards or let you pay to remove a card.
-- Rest restores full HP and removes up to five Wounds.
+- At a workshop, heal and remove up to five Wounds, upgrade a card, or recycle one.
+- Events and optional challenges offer additional ways to earn gold and relics.
+- Returning to the map saves your progress. History lets you replay a seed. Win once to unlock Expert.
 - After clearing a room, catch rectangular bonus balls to heal up to 25 HP each. Catch regular balls to bank extra launches for the next fight.
 - After a lethal turn, a lingering bonus ball can clear the room and revive you with 25 HP.
 - Defeat the third boss to win.
@@ -62,6 +64,7 @@ A single-player Godot project that fuses Breakout-style paddle/ball action with 
 - Move paddle: `A/D` or `Left/Right`.
 - Precision move: hold `Ctrl` to slow paddle.
 - Launch volley / reserve ball: `Space` (Godot `ui_accept`).
+- Press `I` to pause and inspect recent stat changes, upgrades and relics.
 - Press `Tab` during planning to discard the hand and take threat damage.
 - Press `Enter` with no active regular balls to forfeit reserve launches.
 - Press `M` to preview the map. Opening a preview or pile pauses the board.

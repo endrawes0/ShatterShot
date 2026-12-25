@@ -240,7 +240,7 @@ func _draw() -> void:
 			var accent: Color = MINT if positive else RED
 			accent.a = minf(1.0, _changes[i].life * 3)
 			_text("%+d" % amount, Vector2(x, 34), cell - 9, 13, accent, HORIZONTAL_ALIGNMENT_RIGHT)
-	var floor_name: String = "A%d  /  F%d" % [game.map_manager.active_act_index + 1, maxi(1, game.run.floor_index)]
+	var floor_name: String = "A%d  /  F%d" % [game.active_act_config.act_index, maxi(1, game.run.floor_index)]
 	_text(floor_name, Vector2(22, 59), 103, 12, GOLD)
 	if _preview != "" and game.state == Phase.PLANNING:
 		_text(_preview, Vector2(125, 59), width - 144, 13, MINT)
