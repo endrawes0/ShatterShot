@@ -133,7 +133,7 @@ var _end_encounter_in_progress: bool = false
 
 var encounter_manager: EncounterManager
 var map_manager: MapManager
-var act_manager: Node
+var act_manager: ActManager
 var deck_manager: DeckManager
 var hud_controller: HudController
 var reward_manager: RewardManager
@@ -147,7 +147,7 @@ var _map_label_override_act_index: int = -1
 var card_data: Dictionary = {}
 var card_pool: Array[String] = []
 var starting_deck: Array[String] = []
-var unlock_manager: Node = null
+var unlock_manager: UnlockManager = null
 var ball_mod_data: Dictionary = {}
 var ball_mod_order: Array[String] = []
 var ball_mod_colors: Dictionary = {}
@@ -281,7 +281,7 @@ func _ready() -> void:
 		add_child(map_manager)
 		var generator_config_resource := load(FLOOR_PLAN_GENERATOR_CONFIG_PATH)
 		if generator_config_resource is FLOOR_PLAN_GENERATOR_CONFIG:
-			floor_plan_generator_config = generator_config_resource
+			floor_plan_generator_config = generator_config_resource.duplicate(true)
 			if has_pending_seed_override:
 				floor_plan_generator_config.seed_value = pending_seed
 				has_pending_seed_override = false
@@ -315,8 +315,7 @@ func _ready() -> void:
 		}, card_data, CARD_TYPE_COLORS, CARD_BUTTON_SIZE)
 		unlock_manager = App.get_unlock_manager()
 		if unlock_manager != null:
-			unlock_manager.call(
-				"bind_run_context",
+			unlock_manager.bind_run_context(
 				hud,
 				hud_controller,
 				deck_manager,
@@ -370,7 +369,7 @@ func _ready() -> void:
 				"clear_map_buttons": Callable(self, "_clear_map_buttons")
 			}
 		)
-	_set_test_lab_enabled(test_lab_enabled)
+	_set_test_lab_enabled(test_lab_enabled, test_lab_entry)
 	_apply_hud_theme()
 	map_graph.room_selected.connect(_on_map_room_selected)
 	if bricks_root != null:
@@ -453,9 +452,9 @@ func _start_practice_now() -> void:
 
 func set_test_lab_enabled(enabled: bool, panel_visible: bool = true) -> void:
 	test_lab_enabled = enabled
-	if panel_visible:
-		test_lab_entry = true
-	_set_test_lab_enabled(enabled, panel_visible)
+	test_lab_entry = enabled and panel_visible
+	if is_node_ready():
+		_set_test_lab_enabled(enabled, panel_visible)
 
 func _set_test_lab_enabled(enabled: bool, panel_visible: bool = true) -> void:
 	if enabled:
@@ -553,12 +552,7 @@ func _apply_balance_data(data: Resource) -> void:
 		card_data = data.card_data
 		card_pool = _to_string_array(data.card_pool)
 		starting_deck = _to_string_array(data.starting_deck)
-	var manager: Node = App.get_unlock_manager()
-	if manager != null:
-		var filtered: Variant = manager.call("filter_unlocked_cards", card_pool)
-		if typeof(filtered) == TYPE_ARRAY:
-			card_pool = filtered
-		manager.call("update_card_context", card_data, card_pool)
+	card_pool = App.get_unlock_manager().filter_unlocked_cards(card_pool)
 	var mods: Dictionary = data.ball_mods
 	ball_mod_data = mods.get("data", {})
 	ball_mod_order = _to_string_array(mods.get("order", []))
@@ -701,6 +695,9 @@ func _set_hud_tooltips() -> void:
 	info_label.mouse_filter = Control.MOUSE_FILTER_STOP
 	info_label.tooltip_text = "Status and prompts for the current room."
 
+func _actions_blocked() -> bool:
+	return _end_encounter_in_progress or map_preview_active or deck_panel.visible or unlock_manager.is_hand_interaction_locked()
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
@@ -730,7 +727,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			#early return for ENTER - regardless of context
 			#avoids ui_accept mapping trigger
 			return
-	if map_preview_active or deck_panel.visible:
+	if _actions_blocked():
 		return
 	if state == GameState.PLANNING and event.is_action_pressed("ui_accept"):
 		_transition_event("launch_volley")
@@ -846,14 +843,10 @@ func _start_run(event: String = "") -> void:
 	_transition_event(start_event)
 
 func _restart_run_same_seed() -> void:
-	App.stop_combat_music()
-	App.stop_shop_music()
-	if floor_plan_generator_config is FLOOR_PLAN_GENERATOR_CONFIG:
-		var seed_value: int = 0
-		if map_manager:
-			seed_value = map_manager.runtime_seed
-		floor_plan_generator_config.seed_value = seed_value if seed_value > 0 else 0
-	_start_run("restart_run")
+	if practice_mode:
+		App.start_practice(_practice_room_type, _practice_act_index, _practice_layout_id, _practice_floor_index)
+	else:
+		App.start_new_run(run_seed)
 
 func _show_map() -> void:
 	if act_transition_manager != null and act_transition_manager.has_pending():
@@ -2246,12 +2239,12 @@ func _discard_hand() -> void:
 func _refresh_hand() -> void:
 	var locked: bool = false
 	if unlock_manager != null:
-		locked = bool(unlock_manager.call("is_hand_interaction_locked"))
+		locked = unlock_manager.is_hand_interaction_locked()
 	hud_controller.refresh_hand(deck_manager.hand, locked or state != GameState.PLANNING, Callable(self, "_play_card"))
 	_layout_hand_container()
 
 func _play_card(instance_id: int) -> void:
-	if unlock_manager != null and (bool(unlock_manager.call("is_hand_interaction_locked")) or bool(unlock_manager.call("is_unlock_sequence_active"))):
+	if _actions_blocked():
 		return
 	if state != GameState.PLANNING:
 		return
@@ -2268,9 +2261,9 @@ func _play_card(instance_id: int) -> void:
 	energy -= cost
 	var should_discard: bool = _apply_card_effect(card_id, instance_id)
 	if unlock_manager != null:
-		var newly_unlocked: Variant = unlock_manager.call("record_card_played", card_id)
-		if typeof(newly_unlocked) == TYPE_ARRAY and not (newly_unlocked as Array).is_empty():
-			unlock_manager.call("enqueue_unlock_rewards", newly_unlocked)
+		var newly_unlocked: Array[String] = unlock_manager.record_card_played(card_id)
+		if not newly_unlocked.is_empty():
+			unlock_manager.enqueue_unlock_rewards(newly_unlocked)
 	if should_discard:
 		deck_manager.discard_card_instance(instance_id)
 	_refresh_hand()
@@ -2278,7 +2271,7 @@ func _play_card(instance_id: int) -> void:
 	_update_labels()
 
 func _is_planning_state() -> bool:
-	return state == GameState.PLANNING
+	return state == GameState.PLANNING and not _end_encounter_in_progress
 
 func _apply_card_effect(card_id: String, instance_id: int) -> bool:
 	if card_effect_registry == null:

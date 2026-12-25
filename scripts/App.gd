@@ -36,7 +36,7 @@ var _settings_vfx_intensity: float = 1.0
 var _settings_ball_speed_multiplier: float = 1.0
 var _settings_paddle_speed_multiplier: float = 1.0
 var _test_lab_unlocked: bool = false
-var unlock_manager: Node = null
+var unlock_manager: UnlockManager = null
 
 func _ready() -> void:
 	_ui_particle_rng.randomize()
@@ -100,9 +100,9 @@ func is_test_lab_unlocked() -> bool:
 func reset_progress() -> void:
 	_ensure_unlock_manager()
 	if unlock_manager != null:
-		unlock_manager.call("reset_progress")
+		unlock_manager.reset_progress()
 
-func get_unlock_manager() -> Node:
+func get_unlock_manager() -> UnlockManager:
 	_ensure_unlock_manager()
 	return unlock_manager
 
@@ -111,54 +111,44 @@ func _ensure_unlock_manager() -> void:
 		return
 	unlock_manager = UnlockManagerScript.new()
 	add_child(unlock_manager)
-	unlock_manager.call("load_progress")
+	unlock_manager.load_progress()
+
+func _dispose_run() -> void:
+	if has_run():
+		unlock_manager.unbind_run_context()
+		run_instance.process_mode = Node.PROCESS_MODE_DISABLED
+		run_instance.queue_free()
+		run_instance = null
+
+func _prepare_run() -> void:
+	_menu_music_restart_after_run = false
+	stop_combat_music()
+	stop_shop_music()
+	stop_rest_music()
+	_dispose_run()
+	run_instance = RUN_SCENE.instantiate()
+	run_instance.set_test_lab_enabled(_test_lab_unlocked, false)
+
+func _enter_run() -> void:
+	get_tree().root.add_child(run_instance)
+	_switch_to_scene(run_instance)
 
 func start_new_run(seed_value: int = 0) -> void:
-	_menu_music_restart_after_run = false
-	stop_combat_music()
-	stop_rest_music()
-	if run_instance and is_instance_valid(run_instance):
-		run_instance.queue_free()
-	run_instance = RUN_SCENE.instantiate()
-	if run_instance.has_method("set_pending_seed"):
-		run_instance.set_pending_seed(seed_value)
-	if run_instance.has_method("set_test_lab_enabled"):
-		if _test_lab_unlocked:
-			run_instance.set_test_lab_enabled(true, false)
-		else:
-			run_instance.set_test_lab_enabled(false)
-	get_tree().root.add_child(run_instance)
-	if run_instance.has_method("on_menu_closed"):
-		run_instance.on_menu_closed()
-	_switch_to_scene(run_instance)
+	_prepare_run()
+	run_instance.set_pending_seed(seed_value)
+	_enter_run()
 
 func start_practice(room_type: String, act_index: int, layout_id: String, floor_index: int = 1) -> void:
-	_menu_music_restart_after_run = false
-	stop_combat_music()
-	stop_rest_music()
-	if run_instance and is_instance_valid(run_instance):
-		run_instance.queue_free()
-	run_instance = RUN_SCENE.instantiate()
-	get_tree().root.add_child(run_instance)
-	if run_instance.has_method("set_test_lab_enabled"):
-		if _test_lab_unlocked:
-			run_instance.set_test_lab_enabled(true, false)
-	else:
-		run_instance.set_test_lab_enabled(false)
-	if run_instance.has_method("start_practice"):
-		run_instance.start_practice(room_type, act_index, layout_id, floor_index)
-	if run_instance.has_method("on_menu_closed"):
-		run_instance.on_menu_closed()
-	_switch_to_scene(run_instance)
+	_prepare_run()
+	run_instance.start_practice(room_type, act_index, layout_id, floor_index)
+	_enter_run()
 
 func end_run_to_menu() -> void:
 	_menu_music_restart_after_run = false
 	stop_combat_music()
 	stop_shop_music()
 	stop_rest_music()
-	if run_instance and is_instance_valid(run_instance):
-		run_instance.queue_free()
-	run_instance = null
+	_dispose_run()
 	show_menu()
 	start_menu_music()
 
@@ -243,18 +233,10 @@ func _show_help_overlay() -> void:
 		root.move_child(help_instance, root.get_child_count() - 1)
 
 func show_test_lab() -> void:
-	_menu_music_restart_after_run = false
+	_prepare_run()
 	stop_menu_music()
-	stop_rest_music()
-	if run_instance and is_instance_valid(run_instance):
-		run_instance.queue_free()
-	run_instance = RUN_SCENE.instantiate()
-	get_tree().root.add_child(run_instance)
-	if run_instance.has_method("set_test_lab_enabled"):
-		run_instance.set_test_lab_enabled(true, true)
-	if run_instance.has_method("on_menu_closed"):
-		run_instance.on_menu_closed()
-	_switch_to_scene(run_instance)
+	run_instance.set_test_lab_enabled(true, true)
+	_enter_run()
 
 func _switch_to_scene(scene_instance: Node) -> void:
 	for instance in _all_scene_instances():
@@ -519,7 +501,9 @@ func _save_settings() -> void:
 	config.set_value("visual", "vfx_intensity", _settings_vfx_intensity)
 	config.set_value("gameplay", "ball_speed_multiplier", _settings_ball_speed_multiplier)
 	config.set_value("gameplay", "paddle_speed_multiplier", _settings_paddle_speed_multiplier)
-	config.save(SETTINGS_PATH)
+	var error: Error = config.save(SETTINGS_PATH)
+	if error != OK:
+		push_error("Cannot save settings: " + error_string(error))
 
 func set_graphics_settings(window_mode: int, resolution: Vector2i) -> void:
 	_settings_window_mode = window_mode

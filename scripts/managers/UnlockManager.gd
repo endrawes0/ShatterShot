@@ -32,6 +32,9 @@ const CARD_UNLOCK_REQUIREMENTS: Dictionary = {
 var _unlocked_cards: Dictionary = {}
 var _card_use_counts: Dictionary = {}
 
+var _generation: int = 0
+var _progress_dirty: bool = false
+var _save_pending: bool = false
 var _unlock_reward_queue: Array[String] = []
 var _unlock_sequence_active: bool = false
 var _hand_interaction_locked: bool = false
@@ -48,6 +51,20 @@ var _particle_scene: PackedScene = null
 var _rng: RandomNumberGenerator = null
 var _refresh_hand: Callable = Callable()
 var _is_planning: Callable = Callable()
+
+func unbind_run_context() -> void:
+	flush_progress()
+	_generation += 1
+	_unlock_reward_queue.clear()
+	_unlock_sequence_active = false
+	_hand_interaction_locked = false
+	_hud = null
+	_hud_controller = null
+	_deck_manager = null
+	_hand_container = null
+	_rng = null
+	_refresh_hand = Callable()
+	_is_planning = Callable()
 
 func bind_run_context(
 	hud: CanvasLayer,
@@ -102,7 +119,8 @@ func load_progress() -> void:
 func reset_progress() -> void:
 	_unlocked_cards = {}
 	_card_use_counts = {}
-	_save_progress()
+	_progress_dirty = true
+	flush_progress()
 
 func is_card_unlocked(card_id: String) -> bool:
 	if not CARD_UNLOCK_REQUIREMENTS.has(card_id):
@@ -137,7 +155,12 @@ func record_card_played(card_id: String) -> Array[String]:
 			_unlocked_cards[unlock_id] = true
 			unlocked.append(unlock_id)
 
-	_save_progress()
+	_progress_dirty = true
+	if not unlocked.is_empty():
+		flush_progress()
+	elif not _save_pending:
+		_save_pending = true
+		get_tree().create_timer(1.0).timeout.connect(_on_save_timeout)
 	return unlocked
 
 func enqueue_unlock_rewards(card_ids: Array[String]) -> void:
@@ -152,16 +175,18 @@ func enqueue_unlock_rewards(card_ids: Array[String]) -> void:
 	_hand_interaction_locked = true
 	_call_refresh_hand()
 	unlock_sequence_started.emit()
-	_run_unlock_reward_queue()
+	_run_unlock_reward_queue(_generation)
 
-func _run_unlock_reward_queue() -> void:
+func _run_unlock_reward_queue(generation: int) -> void:
 	while not _unlock_reward_queue.is_empty():
 		var unlock_id: String = String(_unlock_reward_queue.pop_front())
 		if unlock_id.is_empty():
 			continue
 		if not _card_pool.has(unlock_id):
 			_card_pool.append(unlock_id)
-		await _show_unlock_reveal_and_gift(unlock_id)
+		await _show_unlock_reveal_and_gift(unlock_id, generation)
+		if generation != _generation:
+			return
 
 	_unlock_sequence_active = false
 	_hand_interaction_locked = false
@@ -172,7 +197,7 @@ func _call_refresh_hand() -> void:
 	if _refresh_hand.is_valid():
 		_refresh_hand.call()
 
-func _show_unlock_reveal_and_gift(card_id: String) -> void:
+func _show_unlock_reveal_and_gift(card_id: String, generation: int) -> void:
 	if _hud == null or _hud_controller == null or _deck_manager == null:
 		return
 	if _particle_scene == null:
@@ -243,7 +268,7 @@ func _show_unlock_reveal_and_gift(card_id: String) -> void:
 	mover.scale = Vector2.ONE * 0.6
 
 	var time_scale: float = 2.0
-	var intro: Tween = create_tween()
+	var intro: Tween = overlay.create_tween()
 	intro.set_trans(Tween.TRANS_BACK)
 	intro.set_ease(Tween.EASE_OUT)
 	intro.tween_property(backdrop, "color", Color(0, 0, 0, 0.55), 0.18 * time_scale)
@@ -252,23 +277,32 @@ func _show_unlock_reveal_and_gift(card_id: String) -> void:
 	intro.parallel().tween_property(mover, "scale", Vector2.ONE, 0.28 * time_scale)
 	intro.parallel().tween_property(mover, "rotation_degrees", -3.0, 0.28 * time_scale)
 	await intro.finished
+	if generation != _generation or not is_instance_valid(overlay):
+		return
 
 	_spawn_unlock_particle_streams(particles_root, Rect2(start_pos, mover.size), particle_color)
 	header.text = "%s unlocked!" % card_name
-	await get_tree().create_timer(0.55 * time_scale).timeout
+	await overlay.create_tween().tween_interval(0.55 * time_scale).finished
+	if generation != _generation:
+		return
+	if not _is_planning.is_valid() or not _is_planning.call():
+		overlay.queue_free()
+		return
 
 	var new_instance_id: int = _deck_manager.add_card_to_hand_with_instance_id(card_id, true)
 	_call_refresh_hand()
 	await get_tree().process_frame
+	if generation != _generation or not is_instance_valid(overlay):
+		return
 
 	var target_pos: Vector2 = start_pos
 	var target_button: Button = _find_hand_button_by_instance_id(new_instance_id)
-	if target_button != null:
+	if is_instance_valid(target_button):
 		target_pos = target_button.get_global_rect().position
 		target_button.modulate = Color(1, 1, 1, 0)
 		target_button.scale = Vector2.ONE * 0.92
 
-	var outro: Tween = create_tween()
+	var outro: Tween = overlay.create_tween()
 	outro.set_trans(Tween.TRANS_QUAD)
 	outro.set_ease(Tween.EASE_IN_OUT)
 	outro.tween_property(mover, "global_position", target_pos, 0.34 * time_scale)
@@ -277,8 +311,10 @@ func _show_unlock_reveal_and_gift(card_id: String) -> void:
 	outro.parallel().tween_property(backdrop, "color", Color(0, 0, 0, 0.0), 0.28 * time_scale)
 	outro.parallel().tween_property(header, "modulate", Color(1, 1, 1, 0), 0.18 * time_scale)
 	await outro.finished
+	if generation != _generation or not is_instance_valid(overlay):
+		return
 
-	if target_button != null:
+	if is_instance_valid(target_button):
 		target_button.modulate = Color(1, 1, 1, 1)
 		var pop: Tween = target_button.create_tween()
 		pop.set_trans(Tween.TRANS_BACK)
@@ -336,10 +372,22 @@ func _spawn_unlock_particle(parent_node: Node, card_rect: Rect2, color: Color, l
 		)
 		particle.call("setup", color, velocity)
 
-func _save_progress() -> void:
+func _on_save_timeout() -> void:
+	_save_pending = false
+	flush_progress()
+
+func _exit_tree() -> void:
+	flush_progress()
+
+func flush_progress() -> void:
+	if not _progress_dirty:
+		return
 	var config: ConfigFile = ConfigFile.new()
 	config.load(PROGRESS_PATH)
 	config.set_value("progress", "unlocked_cards", _unlocked_cards)
 	config.set_value("progress", "card_use_counts", _card_use_counts)
-	config.save(PROGRESS_PATH)
+	var error: Error = config.save(PROGRESS_PATH)
+	_progress_dirty = error != OK
+	if _progress_dirty:
+		push_error("Cannot save unlock progress: " + error_string(error))
 
