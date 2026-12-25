@@ -255,7 +255,8 @@ func _combat() -> Dictionary:
 		"draw": game.deck_manager.draw_pile.size(), "discard": game.deck_manager.discard_pile.size(),
 		"launches_left": paddle.reserve_count, "mod": game.active_ball_mod,
 		"launch_damage": (1 + game.combat.damage_bonus) * game.combat.damage_multiplier, "paddle_speed": paddle.speed,
-		"field": [layout.x, layout.y], "paddle": [paddle.position.x, paddle.position.y, paddle.half_width],
+		"field": [layout.x, layout.y], "ceiling": game.PLAYFIELD_TOP,
+		"paddle": [paddle.position.x, paddle.position.y, paddle.half_width],
 		"balls": balls, "bonus_balls": bonus_balls, "bricks": bricks,
 		"post_clear": game.post_clear_catch_active
 	}

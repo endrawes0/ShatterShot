@@ -3,6 +3,7 @@ class_name CombatReadout
 
 # Only combat replaces the old top bar. The map, shop and rewards keep their own HUD.
 const Phase = StateManager.GameState
+const BAR_HEIGHT: float = 64.0
 const MINT := Color("68f4cb")
 const RED := Color("ff7665")
 const CYAN := Color("75dbff")
@@ -201,8 +202,8 @@ func _draw() -> void:
 	var width: float = size.x
 	var cell: float = (width - 110.0) / LABELS.size()
 	var lethal: bool = _stats[5] >= _stats[0] and _stats[5] > 0
-	draw_rect(Rect2(0, 0, width, 64), Color("05141eee"))
-	draw_line(Vector2(0, 64), Vector2(width, 64), Color("275364"))
+	draw_rect(Rect2(0, 0, width, BAR_HEIGHT), Color("05141eee"))
+	draw_line(Vector2(0, BAR_HEIGHT), Vector2(width, BAR_HEIGHT), Color("275364"))
 	for i: int in LABELS.size():
 		var x: float = 12 + cell * i
 		var color: Color = TINTS[i]
@@ -260,6 +261,6 @@ func _draw() -> void:
 				draw_line(center - axis * 18, center + axis * 22, Color(Color.WHITE, 1 - t), 3, true)
 		var pos: Vector2 = event.at - Vector2(70, 4 + (LIFETIME - event.life) * 38)
 		pos.x = clampf(pos.x, 0, width - 140)
-		pos.y = maxf(80.0, pos.y)
+		pos.y = maxf(BAR_HEIGHT + 16.0, pos.y)
 		draw_string_outline(get_theme_default_font(), pos, event.text, HORIZONTAL_ALIGNMENT_CENTER, 140, 16, 4, Color(INK, tint.a))
 		_text(event.text, pos, 140, 16, tint, HORIZONTAL_ALIGNMENT_CENTER)

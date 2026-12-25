@@ -14,6 +14,7 @@ const ROW_PALETTE: Array[Color] = [
 ]
 
 const CARD_BUTTON_SIZE: Vector2 = Vector2(110, 154)
+const PLAYFIELD_TOP: float = CombatReadout.BAR_HEIGHT
 const BALL_SPAWN_OFFSET: Vector2 = Vector2(0, -32)
 const ENCOUNTER_CONFIG_DIR: String = "res://data/encounters"
 const ACT_CONFIG_DIR: String = "res://data/act_configs"
@@ -46,7 +47,8 @@ const CATCH_PARTICLE_SPEED_Y: Vector2 = Vector2(-260.0, 60.0)
 
 @export var brick_size: Vector2 = Vector2(64, 24)
 @export var brick_gap: Vector2 = Vector2(8, 8)
-@export var top_margin: float = 70.0
+# Space above the first row for bank shots with either ball shape.
+@export var top_margin: float = 38.0
 @export var planning_victory_messages: Array[String] = ["Nice one!"]
 
 @onready var paddle: CharacterBody2D = $Paddle
@@ -228,7 +230,7 @@ func _ready() -> void:
 		paddle.speed = run.base_paddle_speed
 		encounter_manager = EncounterManager.new()
 		add_child(encounter_manager)
-		encounter_manager.setup(bricks_root, brick_scene, brick_size, brick_gap, top_margin, ROW_PALETTE)
+		encounter_manager.setup(bricks_root, brick_scene, brick_size, brick_gap, PLAYFIELD_TOP + top_margin, ROW_PALETTE)
 		encounter_manager.load_configs_from_dir(ENCOUNTER_CONFIG_DIR)
 		map_manager = MapManager.new()
 		add_child(map_manager)
@@ -499,8 +501,7 @@ func _fit_to_viewport() -> void:
 	if top_wall and top_wall.shape is RectangleShape2D:
 		var top_shape: RectangleShape2D = top_wall.shape as RectangleShape2D
 		top_shape.size = Vector2(size.x + 40.0, 20.0)
-	if top_wall:
-		top_wall.position = Vector2(size.x * 0.5, -10.0)
+		top_wall.position = Vector2(size.x * 0.5, PLAYFIELD_TOP - top_shape.size.y * 0.5)
 
 func _apply_world_offset(layout_size: Vector2) -> void:
 	var viewport_size: Vector2 = get_viewport_rect().size

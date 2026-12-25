@@ -157,7 +157,8 @@ mcp = FastMCP(
     "ShatterShot",
     instructions=(
         "Start a run, press the displayed action IDs, then advance to steer during volleys. "
-        "The game waits between calls. Positions are pixels from top left. Paddle is [x,y,half_width], "
+        "The game waits between calls. Positions are pixels from top left. The ceiling is the top bounce boundary in y. "
+        "Paddle is [x,y,half_width], "
         "balls and bonus_balls are [x,y,vx,vy,damage], bricks are [x,y,hp,optional flags]. "
         "Advance through animations when no actions are available."
     ),

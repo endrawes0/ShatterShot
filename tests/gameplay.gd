@@ -115,6 +115,21 @@ func _physics() -> void:
 	left.queue_free()
 	right.queue_free()
 
+	await _fresh()
+	var ceiling: float = game.readout.BAR_HEIGHT
+	var first: Node2D = game.encounter_manager.bricks[0]
+	_check(first.position.y - game.brick_size.y * 0.5 > ceiling + 16, "Bank shots fit above the first row")
+	for scene: String in ["Ball", "BounceBall"]:
+		var shot: CharacterBody2D = load("res://scenes/%s.tscn" % scene).instantiate()
+		shot.position = Vector2(first.position.x, ceiling + 16)
+		game.add_child(shot)
+		await physics_frame
+		shot.velocity = Vector2.UP * shot.speed
+		shot._move_ball(10.0 / shot.speed)
+		_check(shot.velocity.y > 0 and shot.global_position.y - 8 >= ceiling, "%s rebounds below the HUD" % scene)
+		shot.queue_free()
+		await physics_frame
+
 func _variants() -> void:
 	var drops: Array = []
 	for vfx: bool in [true, false]:

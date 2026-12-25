@@ -289,7 +289,7 @@ func _steer() -> void:
 				if brick.core_locked:
 					continue
 				var dx: float = brick.position.x - impact
-				var dy: float = paddle.position.y + brick.position.y - 52
+				var dy: float = paddle.position.y + brick.position.y - 2 * game.PLAYFIELD_TOP - 52
 				var score: float = absf(absf(dx) - 280) + brick.position.y
 				if score < best:
 					best = score
