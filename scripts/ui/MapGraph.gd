@@ -18,7 +18,7 @@ const ROUTE_COLOR: Color = Color("ffb05a")
 const CURRENT_COLOR: Color = Color("71f5ff")
 const TYPE_NAMES: Dictionary = {
 	"challenge": "Optional elite • extra threat, gold and a relic",
-	"event": "Event • choose a risk or a safe reward",
+	"event": "Event",
 	"combat": "Combat",
 	"elite": "Elite",
 	"rest": "Rest",
@@ -27,6 +27,9 @@ const TYPE_NAMES: Dictionary = {
 	"mystery": "Mystery",
 	"boss": "Boss",
 	"victory": "Victory"
+}
+const TYPE_TOOLTIPS: Dictionary = {
+	"event": "Event • choose a risk or a safe reward"
 }
 
 var rooms: Array[Dictionary] = []
@@ -77,7 +80,8 @@ func _draw() -> void:
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		var hovered: String = _room_at(event.position)
-		tooltip_text = TYPE_NAMES.get(_room_type_for_id(hovered), "") if hovered != "" else ""
+		var room_type: String = _room_type_for_id(hovered) if hovered != "" else ""
+		tooltip_text = TYPE_TOOLTIPS.get(room_type, TYPE_NAMES.get(room_type, ""))
 		mouse_default_cursor_shape = CURSOR_POINTING_HAND if hovered in choice_ids else CURSOR_ARROW
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var selected: String = _room_at(event.position)
