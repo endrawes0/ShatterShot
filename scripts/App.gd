@@ -6,14 +6,7 @@ const HELP_SCENE: PackedScene = preload("res://scenes/Help.tscn")
 const SETTINGS_SCENE: PackedScene = preload("res://scenes/Settings.tscn")
 const FALLBACK_BASE_RESOLUTION: Vector2i = Vector2i(800, 600)
 const UI_SCALE: float = 0.75
-const UI_PARTICLE_SCENE: PackedScene = preload("res://scenes/HitParticle.tscn")
-const UI_PARTICLE_IGNORE_GROUP: String = "ui_particles_ignore"
-const UI_PARTICLE_COUNT: int = 8
-const UI_PARTICLE_SPEED_X: Vector2 = Vector2(-120.0, 120.0)
-const UI_PARTICLE_SPEED_Y: Vector2 = Vector2(-220.0, -80.0)
-const NEUTRAL_BUTTON_NORMAL: Color = Color("112d37")
-const NEUTRAL_BUTTON_HOVER: Color = Color("1c4855")
-const NEUTRAL_BUTTON_PRESSED: Color = Color("0a222b")
+const UI_PARTICLE_IGNORE_GROUP: String = ButtonFeedback.UI_PARTICLE_IGNORE_GROUP
 const UnlockManagerScript = preload("res://scripts/managers/UnlockManager.gd")
 
 var run_archive: RunArchive = RunArchive.new()
@@ -24,9 +17,7 @@ var settings_instance: Node = null
 var _layout_resolution_cache: Vector2i = Vector2i.ZERO
 var _layout_size_cache: Vector2 = Vector2.ZERO
 var _global_theme: Theme = null
-var _ui_particles_layer: CanvasLayer = null
-var _ui_particles_root: Node2D = null
-var _ui_particle_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var _feedback: ButtonFeedback = ButtonFeedback.new()
 var _menu_music_restart_after_run: bool = false
 var _rest_music_active_until_planning: bool = false
 var _settings: GameSettings
@@ -35,7 +26,7 @@ var _quitting: bool = false
 var unlock_manager: UnlockManager = null
 
 func _ready() -> void:
-	_ui_particle_rng.randomize()
+	add_child(_feedback)
 	_ensure_spacebar_not_ui_select()
 	_ensure_paddle_keyboard_inputs()
 	_apply_global_theme()
@@ -139,7 +130,7 @@ func _prepare_run() -> void:
 
 func _enter_run() -> void:
 	get_tree().root.add_child(run_instance)
-	_switch_to_scene(run_instance)
+	SceneNavigation.switch_to_scene(run_instance)
 
 func is_expert_unlocked() -> bool:
 	return run_archive.expert_unlocked
@@ -189,7 +180,7 @@ func continue_run() -> void:
 	stop_rest_music()
 	if run_instance.has_method("on_menu_closed"):
 		run_instance.on_menu_closed()
-	_switch_to_scene(run_instance)
+	SceneNavigation.switch_to_scene(run_instance)
 
 func show_menu() -> void:
 	_ensure_menu()
@@ -199,9 +190,9 @@ func show_menu() -> void:
 	if run_instance and is_instance_valid(run_instance):
 		if run_instance.has_method("on_menu_opened"):
 			run_instance.on_menu_opened()
-		_show_menu_overlay()
+		SceneNavigation.show_menu_overlay()
 		return
-	_switch_to_scene(menu_instance)
+	SceneNavigation.switch_to_scene(menu_instance)
 
 func _ensure_menu() -> void:
 	if menu_instance == null or not is_instance_valid(menu_instance):
@@ -211,38 +202,38 @@ func _ensure_menu() -> void:
 func show_help() -> void:
 	_ensure_help()
 	if run_instance and is_instance_valid(run_instance):
-		_show_menu_overlay()
+		SceneNavigation.show_menu_overlay()
 	else:
 		_ensure_menu()
-		_set_scene_active(menu_instance, true)
+		SceneNavigation.set_scene_active(menu_instance, true)
 	_show_help_overlay()
 
 func show_settings() -> void:
 	_ensure_settings()
 	if run_instance and is_instance_valid(run_instance):
-		_show_menu_overlay()
+		SceneNavigation.show_menu_overlay()
 	else:
 		_ensure_menu()
-		_set_scene_active(menu_instance, true)
+		SceneNavigation.set_scene_active(menu_instance, true)
 	_show_settings_overlay()
 
 func close_settings() -> void:
 	if settings_instance and is_instance_valid(settings_instance):
-		_set_scene_active(settings_instance, false)
+		SceneNavigation.set_scene_active(settings_instance, false)
 	if run_instance and is_instance_valid(run_instance):
-		_show_menu_overlay()
+		SceneNavigation.show_menu_overlay()
 		return
 	_ensure_menu()
-	_set_scene_active(menu_instance, true)
+	SceneNavigation.set_scene_active(menu_instance, true)
 
 func close_help() -> void:
 	if help_instance and is_instance_valid(help_instance):
-		_set_scene_active(help_instance, false)
+		SceneNavigation.set_scene_active(help_instance, false)
 	if run_instance and is_instance_valid(run_instance):
-		_show_menu_overlay()
+		SceneNavigation.show_menu_overlay()
 		return
 	_ensure_menu()
-	_set_scene_active(menu_instance, true)
+	SceneNavigation.set_scene_active(menu_instance, true)
 
 func _show_settings_overlay() -> void:
 	if settings_instance == null or not is_instance_valid(settings_instance):
@@ -267,33 +258,6 @@ func show_test_lab() -> void:
 	stop_menu_music()
 	run_instance.set_test_lab_enabled(true, true)
 	_enter_run()
-
-func _switch_to_scene(scene_instance: Node) -> void:
-	for instance in _all_scene_instances():
-		if instance == null or not is_instance_valid(instance):
-			continue
-		_set_scene_active(instance, instance == scene_instance)
-	if scene_instance and is_instance_valid(scene_instance):
-		get_tree().current_scene = scene_instance
-
-func _set_scene_active(scene_instance: Node, active: bool) -> void:
-	scene_instance.visible = active
-	scene_instance.process_mode = Node.PROCESS_MODE_INHERIT if active else Node.PROCESS_MODE_DISABLED
-
-func _show_menu_overlay() -> void:
-	if menu_instance == null or not is_instance_valid(menu_instance):
-		return
-	menu_instance.visible = true
-	menu_instance.process_mode = Node.PROCESS_MODE_INHERIT
-	if run_instance and is_instance_valid(run_instance):
-		run_instance.visible = false
-		run_instance.process_mode = Node.PROCESS_MODE_DISABLED
-	if get_tree() and get_tree().root:
-		var root := get_tree().root
-		root.move_child(menu_instance, root.get_child_count() - 1)
-
-func _all_scene_instances() -> Array[Node]:
-	return [menu_instance, run_instance, help_instance, settings_instance]
 
 func _ensure_help() -> void:
 	if help_instance == null or not is_instance_valid(help_instance):
@@ -326,103 +290,13 @@ func get_global_theme() -> Theme:
 	return _global_theme
 
 func bind_button_feedback(root: Node) -> void:
-	if root == null:
-		return
-	_bind_button_feedback_recursive(root)
-
-func _bind_button_feedback_recursive(node: Node) -> void:
-	if node is BaseButton:
-		_bind_button_feedback(node as BaseButton)
-	for child in node.get_children():
-		_bind_button_feedback_recursive(child)
-
-func _bind_button_feedback(button: BaseButton) -> void:
-	if button.is_in_group(UI_PARTICLE_IGNORE_GROUP):
-		return
-	if button.has_meta("ui_particles_bound"):
-		return
-	button.set_meta("ui_particles_bound", true)
-	button.pressed.connect(func() -> void:
-		var color := _button_particle_color(button)
-		var position := _button_particle_position(button)
-		_spawn_button_particles(position, color, UI_PARTICLE_COUNT)
-	)
-
-func _button_particle_position(button: Control) -> Vector2:
-	if button.is_hovered() and button.get_viewport():
-		return button.get_viewport().get_mouse_position()
-	return button.get_global_rect().get_center()
-
-func _button_particle_color(button: Control) -> Color:
-	var color := button.self_modulate
-	if color != Color(1, 1, 1, 1):
-		return color
-	var pressed := button.get_theme_stylebox("pressed", "Button")
-	if pressed is StyleBoxFlat:
-		return (pressed as StyleBoxFlat).bg_color
-	return button.get_theme_color("font_color", "Button")
-
-func _spawn_button_particles(position: Vector2, color: Color, count: int) -> void:
-	var scaled_count: int = get_vfx_count(count)
-	if scaled_count <= 0:
-		return
-	_ensure_ui_particles_root()
-	if _ui_particles_root == null:
-		return
-	for _i in range(scaled_count):
-		var particle := UI_PARTICLE_SCENE.instantiate()
-		if particle == null:
-			continue
-		_ui_particles_root.add_child(particle)
-		if particle is Node2D:
-			var node := particle as Node2D
-			var jitter := Vector2(
-				_ui_particle_rng.randf_range(-6.0, 6.0),
-				_ui_particle_rng.randf_range(-6.0, 6.0)
-			)
-			node.position = position + jitter
-		if particle.has_method("setup"):
-			var velocity := Vector2(
-				_ui_particle_rng.randf_range(UI_PARTICLE_SPEED_X.x, UI_PARTICLE_SPEED_X.y),
-				_ui_particle_rng.randf_range(UI_PARTICLE_SPEED_Y.x, UI_PARTICLE_SPEED_Y.y)
-			)
-			particle.call("setup", color, velocity)
-
-func _ensure_ui_particles_root() -> void:
-	if _ui_particles_layer != null and is_instance_valid(_ui_particles_layer):
-		return
-	if get_tree() == null or get_tree().root == null:
-		return
-	_ui_particles_layer = CanvasLayer.new()
-	_ui_particles_layer.layer = 100
-	_ui_particles_root = Node2D.new()
-	_ui_particles_layer.add_child(_ui_particles_root)
-	get_tree().root.add_child(_ui_particles_layer)
+	_feedback.bind_button_feedback(root)
 
 func apply_neutral_button_style(button: BaseButton) -> void:
-	if button == null:
-		return
-	button.add_theme_stylebox_override("normal", _make_button_box(NEUTRAL_BUTTON_NORMAL))
-	button.add_theme_stylebox_override("hover", _make_button_box(NEUTRAL_BUTTON_HOVER))
-	button.add_theme_stylebox_override("pressed", _make_button_box(NEUTRAL_BUTTON_PRESSED))
+	_feedback.apply_neutral_button_style(button)
 
 func apply_neutral_button_style_no_hover(button: BaseButton) -> void:
-	if button == null:
-		return
-	var normal := _make_button_box(NEUTRAL_BUTTON_NORMAL)
-	button.add_theme_stylebox_override("normal", normal)
-	button.add_theme_stylebox_override("hover", normal)
-	button.add_theme_stylebox_override("pressed", _make_button_box(NEUTRAL_BUTTON_PRESSED))
-
-func _make_button_box(color: Color) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = color
-	box.set_corner_radius_all(4)
-	box.content_margin_left = 10
-	box.content_margin_top = 6
-	box.content_margin_right = 10
-	box.content_margin_bottom = 6
-	return box
+	_feedback.apply_neutral_button_style_no_hover(button)
 
 func get_base_resolution() -> Vector2i:
 	var width: int = int(ProjectSettings.get_setting(

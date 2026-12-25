@@ -11,11 +11,6 @@ const RELICS: Dictionary = {
 	"bell": ["Echo bell", "Your first paddle catch each turn gives 4 block."],
 	"ember": ["Live ember", "Every launch deals 1 extra damage."]
 }
-const CHALLENGE_GOLD: int = 45
-const TOLL: int = 12
-const EXPERT_THREAT: float = 1.2
-const EXPERT_SPEED: float = 1.12
-
 var game: GameRun
 var first_turn: bool = true
 var challenge: bool = false
@@ -118,7 +113,7 @@ func show_room(kind: String) -> void:
 	game.info_label.text = ""
 	match kind:
 		"challenge":
-			_heading("Overload chamber", "Accept an elite fight with 25%% more threat for a relic and %d bonus gold." % CHALLENGE_GOLD)
+			_heading("Overload chamber", "Accept an elite fight with %d%% more threat for a relic and %d bonus gold." % [roundi(100 * (game.balance_data.challenge_threat - 1)), game.balance_data.challenge_gold])
 			_option("Take the challenge", _challenge)
 			_option("Leave safely", _leave)
 		"event":
@@ -186,7 +181,7 @@ func _event() -> void:
 	match game.run_rng.randi_range(0, 2):
 		0:
 			_heading("Cracked turbine", "A hot extractor still holds a charge. You have %d HP." % run.hp)
-			_option("Reach inside   /   Lose %d HP and gain a relic" % TOLL, _trade.bind("risk"), run.hp > TOLL)
+			_option("Reach inside   /   Lose %d HP and gain a relic" % game.balance_data.event_hp_cost, _trade.bind("risk"), run.hp > game.balance_data.event_hp_cost)
 		1:
 			_heading("Night market", "A broker offers black-market parts. You have %d gold." % run.gold)
 			_option("Buy a sealed case   /   Pay 35 gold for a relic", _trade.bind("buy"), run.gold >= 35)
@@ -198,7 +193,7 @@ func _event() -> void:
 func _trade(deal: String) -> void:
 	match deal:
 		"risk":
-			game.run.hp -= TOLL
+			game.run.hp -= game.balance_data.event_hp_cost
 			grant_relic()
 		"buy":
 			game.run.gold -= 35

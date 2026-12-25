@@ -132,7 +132,8 @@ var combat: CombatManager = CombatManager.new()
 var journey: Journey = Journey.new()
 var readout: CombatReadout = CombatReadout.new()
 var state_manager: StateManager = StateManager.new()
-var _end_encounter_in_progress: bool = false
+var completion: EncounterCompletion = EncounterCompletion.new(self)
+var mods: BallModController = BallModController.new(self)
 
 var encounter_manager: EncounterManager
 var map_manager: MapManager
@@ -197,14 +198,14 @@ func _init() -> void:
 	add_child(combat)
 	combat.ball_lost.connect(_on_ball_lost)
 	combat.caught.connect(_on_ball_caught)
-	combat.mod_consumed.connect(_on_ball_mod_consumed)
+	combat.mod_consumed.connect(mods.consume)
 	add_child(state_manager)
 	state_manager.state_changed.connect(_on_state_changed)
 
 func _update_reserve_indicator() -> void:
 	if paddle and paddle.has_method("set_reserve_count"):
 		var count: int = combat.reserve
-		if state == GameState.PLANNING and not _end_encounter_in_progress:
+		if state == GameState.PLANNING and not completion.in_progress:
 			count += 1 + combat.extra_balls
 		paddle.set_reserve_count(count)
 
@@ -563,7 +564,7 @@ func _set_hud_tooltips() -> void:
 	info_label.tooltip_text = "Status and prompts for the current room."
 
 func _actions_blocked() -> bool:
-	return (journey.inventory_open or state == GameState.REST or _end_encounter_in_progress or map_preview_active or deck_panel.visible
+	return (journey.inventory_open or state == GameState.REST or completion.in_progress or map_preview_active or deck_panel.visible
 		or unlock_manager.is_hand_interaction_locked() or forfeit_dialog.visible)
 
 func _input(event: InputEvent) -> void:
@@ -995,7 +996,7 @@ func _begin_encounter(is_elite: bool, is_boss: bool) -> void:
 	_hide_all_panels()
 	_clear_active_balls()
 	post_clear_catch_active = false
-	if not _is_persist_enabled():
+	if not mods.persist_enabled():
 		active_ball_mod = ""
 	current_is_elite = is_elite
 	encounter_has_launched = false
@@ -1019,10 +1020,10 @@ func _begin_encounter(is_elite: bool, is_boss: bool) -> void:
 		act_threat_multiplier = 1.0
 		info_label.text = "Boss fight. Plan carefully." if is_boss else "Plan your volley, then launch."
 	if run.difficulty == 1:
-		act_ball_speed_multiplier *= Journey.EXPERT_SPEED
-		act_threat_multiplier *= Journey.EXPERT_THREAT
+		act_ball_speed_multiplier *= balance_data.expert_speed
+		act_threat_multiplier *= balance_data.expert_threat
 	if journey.challenge:
-		act_threat_multiplier *= 1.25
+		act_threat_multiplier *= balance_data.challenge_threat
 	_reset_deck_for_next_floor()
 	current_is_boss = is_boss
 	var config := encounter_manager.build_config_from_floor(run.floor_index, is_elite, is_boss)
@@ -1246,84 +1247,13 @@ func _apply_volley_threat() -> void:
 	info_label.text = "Ball lost. You take %d damage." % incoming
 	_transition_event("volley_continue")
 
-func _on_ball_mod_consumed(mod_id: String) -> void:
-	if active_ball_mod != mod_id:
-		return
-	readout.record("%s   −1 charge" % ball_mod_data[mod_id].name)
-	if ball_mod_counts.has(mod_id):
-		ball_mod_counts[mod_id] = max(0, int(ball_mod_counts[mod_id]) - 1)
-	if _is_persist_enabled() and int(ball_mod_counts.get(mod_id, 0)) > 0:
-		active_ball_mod = mod_id
-	else:
-		active_ball_mod = ""
-	_apply_ball_mod_to_active_balls()
-	_refresh_mod_buttons()
-
 func _end_encounter() -> void:
-	if _end_encounter_in_progress or post_clear_catch_active:
-		return
-	_end_encounter_in_progress = true
-	forfeit_dialog.hide()
-	App.stop_combat_music()
-	_hide_all_panels()
-	post_clear_catch_active = true
-	combat.reserve = 0
-	_update_reserve_indicator()
-	var win_event: String = "volley_win"
-	if state == GameState.GAME_OVER:
-		win_event = "resurrect"
-		if can_archive() and not _before_defeat.is_empty():
-			App.run_archive.revive(_before_defeat)
-			_before_defeat = {}
-		info_label.text = ""
-		_apply_victory_revive()
-	_reset_deck_for_next_floor()
-	if practice_mode:
-		_end_encounter_in_progress = false
-		App.end_run_to_menu()
-		return
-	run.gold += _get_encounter_gold_reward()
-	if current_is_elite:
-		journey.grant_relic()
-	if journey.challenge:
-		run.gold += Journey.CHALLENGE_GOLD
-		journey.challenge = false
-	_update_labels()
-	if current_is_boss:
-		if not map_manager.has_acts() or map_manager.is_final_act():
-			_finish_clear("victory")
-		else:
-			_spawn_act_complete_particles()
-			var message: String = "Well done! Act %d Complete!" % (map_manager.get_active_act_index() + 1)
-			_show_toast(message, Color("ffe633"), 2.0, _advance_act)
-	elif state == GameState.PLANNING:
-		_show_toast(_get_planning_victory_message(), Color("ffe633"), 2.0, _finish_clear.bind(win_event))
-	else:
-		_finish_clear(win_event)
-
-func _advance_act() -> void:
-	var prev_plan: Dictionary = _map_plan_with_boss_icon(map_manager.get_active_plan_summary(), map_manager.get_active_act_index())
-	map_manager.advance_act()
-	var next_plan: Dictionary = _map_plan_with_boss_icon(map_manager.get_active_plan_summary(), map_manager.get_active_act_index())
-	act_manager.refresh_limits()
-	_apply_act_limits()
-	act_transition_manager.queue_sequence(prev_plan, next_plan)
-	_finish_clear("advance_act")
-
-func _finish_clear(event: String) -> void:
-	_end_encounter_in_progress = false
-	_transition_event(event)
+	completion.resolve()
 
 func _load_act_config(act_index: int) -> Resource:
 	var safe_index: int = max(1, act_index)
 	var path: String = "%s/act_%d.tres" % [ACT_CONFIG_DIR, safe_index]
 	return ResourceLoader.load(path)
-
-func _get_planning_victory_message() -> String:
-	if planning_victory_messages.is_empty():
-		return "Nice one!"
-	var index: int = run_rng.randi_range(0, planning_victory_messages.size() - 1)
-	return String(planning_victory_messages[index])
 
 func _apply_victory_revive() -> void:
 	run.hp = max(0, run.hp)
@@ -1427,7 +1357,7 @@ func test_lab_jump(target: int) -> void:
 	state_manager.transition_to(target)
 
 func test_lab_pass_level() -> void:
-	if _end_encounter_in_progress or state not in [GameState.PLANNING, GameState.VOLLEY, GameState.GAME_OVER]:
+	if completion.in_progress or state not in [GameState.PLANNING, GameState.VOLLEY, GameState.GAME_OVER]:
 		return
 	encounter_manager.clear_bricks()
 	_end_encounter()
@@ -1967,7 +1897,7 @@ func _play_card(instance_id: int) -> void:
 	_update_labels()
 
 func _is_planning_state() -> bool:
-	return state == GameState.PLANNING and not _end_encounter_in_progress
+	return state == GameState.PLANNING and not completion.in_progress
 
 func _apply_card_resolution(result: CardResolution) -> void:
 	if not result.message.is_empty():
@@ -2082,72 +2012,13 @@ func _spawn_wound_block_shield() -> void:
 	_pulse_icon(SHIELD_ICON, deck_stack.get_global_rect().get_center())
 
 func _refresh_mod_buttons() -> void:
-	for child in mods_buttons.get_children():
-		child.queue_free()
-	var has_buffs: bool = false
-	for mod_id in ball_mod_order:
-		if int(ball_mod_counts.get(mod_id, 0)) > 0:
-			has_buffs = true
-			break
-	mods_panel.visible = has_buffs
-	if not has_buffs:
-		return
-	for mod_id in ball_mod_order:
-		var count: int = int(ball_mod_counts.get(mod_id, 0))
-		if count <= 0:
-			continue
-		var mod: Dictionary = ball_mod_data[mod_id]
-		var active_mod_id := mod_id
-		var button := Button.new()
-		button.text = "%s ×%d" % [mod["name"], count]
-		button.set_meta("mod_id", mod_id)
-		button.toggle_mode = true
-		button.set_pressed_no_signal(active_ball_mod == mod_id)
-		button.tooltip_text = mod["desc"]
-		if ball_mod_colors.has(mod_id):
-			button.self_modulate = ball_mod_colors[mod_id]
-		button.pressed.connect(func() -> void:
-			_select_ball_mod(active_mod_id)
-		)
-		App.apply_neutral_button_style(button)
-		var active_style: StyleBoxFlat = StyleBoxFlat.new()
-		active_style.bg_color = Color("1b4852")
-		active_style.set_border_width_all(2)
-		active_style.border_color = Color.WHITE
-		active_style.set_corner_radius_all(4)
-		button.add_theme_stylebox_override("pressed", active_style)
-		button.add_theme_stylebox_override("hover_pressed", active_style)
-		App.bind_button_feedback(button)
-		mods_buttons.add_child(button)
-	var clear_button := Button.new()
-	clear_button.text = "Clear"
-	clear_button.pressed.connect(func() -> void:
-		active_ball_mod = ""
-		_apply_ball_mod_to_active_balls()
-		_refresh_mod_buttons()
-	)
-	App.apply_neutral_button_style(clear_button)
-	App.bind_button_feedback(clear_button)
-	mods_buttons.add_child(clear_button)
+	mods.refresh()
 
 func _select_ball_mod(mod_id: String) -> void:
-	if int(ball_mod_counts.get(mod_id, 0)) <= 0:
-		return
-	active_ball_mod = mod_id
-	_apply_ball_mod_to_active_balls()
+	mods.select(mod_id)
 
 func _apply_ball_mod_to_active_balls() -> void:
-	for item: Button in mods_buttons.get_children():
-		if item.has_meta("mod_id"):
-			item.set_pressed_no_signal(item.get_meta("mod_id") == active_ball_mod)
-	readout.refresh()
-	for ball: Ball in combat.active_balls:
-		ball.set_ball_mod(active_ball_mod)
-
-func _is_persist_enabled() -> bool:
-	if mods_persist_checkbox:
-		return mods_persist_checkbox.button_pressed
-	return persist_ball_mods
+	mods.apply_selection()
 
 func _show_single_panel(panel: Control) -> void:
 	_hide_all_panels()
@@ -2157,7 +2028,7 @@ func _show_single_panel(panel: Control) -> void:
 func _update_volley_prompt_visibility() -> void:
 	if volley_prompt_label == null:
 		return
-	var should_show: bool = state == GameState.PLANNING and not map_preview_active and not deck_panel.visible and not _end_encounter_in_progress
+	var should_show: bool = state == GameState.PLANNING and not map_preview_active and not deck_panel.visible and not completion.in_progress
 	if should_show:
 		if not volley_prompt_pulsing:
 			_start_volley_prompt_pulse()

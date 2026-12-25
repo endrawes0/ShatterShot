@@ -41,3 +41,9 @@ class_name BalanceData
 @export var reward_card_count: int = 3
 
 @export var rarity_weights: Dictionary = {"common": 5, "uncommon": 3, "rare": 1}
+
+@export var challenge_gold: int = 45
+@export var challenge_threat: float = 1.25
+@export var event_hp_cost: int = 12
+@export var expert_speed: float = 1.12
+@export var expert_threat: float = 1.2
