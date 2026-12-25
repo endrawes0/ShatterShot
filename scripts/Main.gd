@@ -1053,12 +1053,15 @@ func _spawn_volley_ball() -> void:
 	var speed_factor: float = act_ball_speed_multiplier * App.get_ball_speed_multiplier()
 	if encounter_speed_boost:
 		speed_factor *= 1.25
+	encounter_manager.set_in_flight(true)
 	combat.launch(paddle.global_position + BALL_SPAWN_OFFSET, speed_factor, active_ball_mod, ball_mod_colors)
 	_update_reserve_indicator()
 	Input.set_mouse_mode(Input.MOUSE_MODE_HIDDEN)
 
 func _on_ball_lost(ball: Node) -> void:
 	combat.retire(ball)
+	if combat.active_balls.is_empty():
+		encounter_manager.set_in_flight(false)
 	if post_clear_catch_active:
 		return
 	encounter_manager.regen_bricks_on_drop()
