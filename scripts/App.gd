@@ -23,15 +23,19 @@ var _rest_music_active_until_planning: bool = false
 var _settings: GameSettings
 var _test_lab_unlocked: bool = false
 var _quitting: bool = false
+var _native_tooltip: PopupPanel
+var _pointer: Vector2
 var unlock_manager: UnlockManager = null
 
 func _ready() -> void:
 	# Godot 4.5 Linux exports disconnect embedded Popup handlers twice.
 	# https://github.com/godotengine/godot/issues/89657
+	set_process_input(false)
 	if OS.has_feature("linux") and OS.has_feature("template"):
 		if DisplayServer.get_name() == "headless":
 			get_tree().root.gui_embed_subwindows = false
 		elif DisplayServer.has_feature(DisplayServer.FEATURE_SUBWINDOWS):
+			set_process_input(true)
 			get_tree().node_added.connect(_configure_popup)
 	add_child(_feedback)
 	_ensure_spacebar_not_ui_select()
@@ -49,6 +53,44 @@ func _configure_popup(node: Node) -> void:
 	# ConfirmationDialog owners embedded in the game.
 	if node is Popup and not node.visible:
 		node.force_native = true
+		if node is PopupPanel and node.theme_type_variation == &"TooltipPanel":
+			node.visibility_changed.connect(_show_tooltip.bind(node))
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		_pointer = event.position
+		if is_instance_valid(_native_tooltip) and _native_tooltip.visible:
+			_place_tooltip(_native_tooltip)
+
+func _show_tooltip(panel: PopupPanel) -> void:
+	if panel.visible:
+		_native_tooltip = panel
+		_place_tooltip(panel)
+	elif panel == _native_tooltip:
+		_native_tooltip = null
+
+func _place_tooltip(panel: PopupPanel) -> void:
+	# Embedded owners report canvas units. A native tooltip needs absolute
+	# desktop pixels, including the game's current stretch and window origin.
+	var window: Window = get_tree().root
+	var mouse: Vector2i = window.position + Vector2i((window.get_screen_transform() * _pointer).round())
+	if panel.get_parent().get_viewport() != window:
+		# Embedded dialogs receive pointer events in their own viewport.
+		mouse = DisplayServer.mouse_get_position()
+	var bounds: Rect2i = Rect2i(window.position, window.size)
+	var screen: int = DisplayServer.get_screen_from_rect(Rect2i(mouse, Vector2i.ONE))
+	if screen >= 0:
+		bounds = bounds.intersection(DisplayServer.screen_get_usable_rect(screen))
+	panel.position = _tooltip_position(mouse, panel.size, bounds)
+
+func _tooltip_position(mouse: Vector2i, extent: Vector2i, bounds: Rect2i) -> Vector2i:
+	const GAP: int = 12
+	var pos: Vector2i = mouse + Vector2i(GAP, GAP)
+	if pos.x + extent.x > bounds.end.x:
+		pos.x = mouse.x - extent.x - GAP
+	if pos.y + extent.y > bounds.end.y:
+		pos.y = mouse.y - extent.y - GAP
+	return pos.min(bounds.end - extent).max(bounds.position)
 
 func request_quit() -> void:
 	if _quitting:
