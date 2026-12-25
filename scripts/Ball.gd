@@ -37,6 +37,8 @@ func _enter_tree() -> void:
 	add_to_group("balls")
 
 func _ready() -> void:
+	# Both ball types must render above the board and shard effects.
+	z_index = 2
 	base_damage = damage
 	_init_mod_effects()
 	_update_ball_color()

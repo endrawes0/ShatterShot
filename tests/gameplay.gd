@@ -193,6 +193,7 @@ func _overlays() -> void:
 	_check(game.paddle.position.x == 190 and left.position == pos, "Resume and resize preserve positions")
 	game._unhandled_input(_key(KEY_SPACE))
 	var ball: Node = game.combat.active_balls[0]
+	_check(ball.z_index > game.playfield.z_index, "Live balls draw over the playfield")
 	pos = ball.position
 	game._toggle_map_preview()
 	await _frames(10)

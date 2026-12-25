@@ -307,8 +307,7 @@ func _apply_saved_settings() -> void:
 	_settings_paddle_speed_multiplier = clampf(_settings_paddle_speed_multiplier, 0.5, 1.5)
 	_audio_call("set_audio_levels", [audio_master, audio_music, audio_sfx])
 	# Explicit launch flags override saved preferences for this session only.
-	var args: PackedStringArray = OS.get_cmdline_args()
-	_apply_graphics_settings(not (args.has("--windowed") or args.has("--fullscreen") or args.has("--resolution")))
+	_apply_graphics_settings(OS.get_environment("SHATTERSHOT_WINDOW_OVERRIDE") != "1")
 
 func _apply_global_theme() -> void:
 	if get_tree() == null or get_tree().root == null:

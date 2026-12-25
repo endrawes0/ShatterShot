@@ -77,6 +77,7 @@ class Session:
                 raise RuntimeError("Could not export the MCP gameplay pack.")
             command = [str(release), "--main-pack", str(pack)]
         if self.windowed:
+            env["SHATTERSHOT_WINDOW_OVERRIDE"] = "1"
             env["SHATTERSHOT_COMMAND"] = str(project / ".command")
             command.extend(["--windowed", "--resolution", "1120x720", "--rendering-method", "gl_compatibility"])
             if env.get("WAYLAND_DISPLAY") and Path("/mnt/wslg").is_dir():

@@ -24,7 +24,7 @@ App="*res://scripts/App.gd"
 
 [display]
 
-window/size/mode=2
+window/size/mode=0
 window/size/window_width_override=800
 window/size/window_height_override=600
 
