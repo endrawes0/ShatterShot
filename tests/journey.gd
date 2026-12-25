@@ -28,6 +28,7 @@ func _run() -> void:
 	await _choices()
 	await _feedback()
 	await _relics()
+	await _planning_catch_and_focus()
 	app._dispose_run()
 	root.get_node("Audio").stop_all_music()
 	await process_frame
@@ -131,3 +132,31 @@ func _relics() -> void:
 	_check(game.run.block == 7, "Echo bell grants block only once")
 	game._on_ball_lost(ball)
 	_check(game.run.energy == game.run.max_energy and game.run.block == 3, "Coil ends and Bastion refreshes")
+
+func _planning_catch_and_focus() -> void:
+	app.start_new_run(12345)
+	game = app.run_instance
+	await process_frame
+	await process_frame
+	var selected: Control = root.gui_get_focus_owner()
+	_check(selected != null and game.map_buttons.is_ancestor_of(selected), "Map starts with focus")
+	for i: int in 2:
+		var key: InputEventKey = InputEventKey.new()
+		key.keycode = KEY_I
+		key.pressed = true
+		game._input(key)
+	_check(root.gui_get_focus_owner() == selected, "Inventory returns keyboard focus to the previous map choice")
+	game.run.relics.append("bastion")
+	game.run.relics.append("bell")
+	game._enter_room("combat")
+	game.deck_manager.add_card_to_hand("shield_bash")
+	game.deck_manager.add_card_to_hand("guard")
+	game._refresh_hand()
+	var bash: Button = game.hand_container.get_child(-2)
+	var guard: Button = game.hand_container.get_child(-1)
+	_check(bash.disabled and game.run.block == 3, "Bash needs more block")
+	var bonus: Node = load("res://scenes/BounceBall.tscn").instantiate()
+	game.bricks_root.add_child(bonus)
+	bonus.caught.emit(bonus)
+	_check(game.run.block == 7 and not bash.disabled, "Planning bonus catch enables Bash")
+	_check("Block 7 → 12" in guard.get_meta("advice"), "Catch updates Guard forecast")

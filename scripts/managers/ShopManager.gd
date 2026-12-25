@@ -37,7 +37,6 @@ var reroll_base_price: int = 0
 var reroll_multiplier: float = 1.0
 var ball_mod_data: Dictionary = {}
 var ball_mod_order: Array[String] = []
-var ball_mod_counts: Dictionary = {}
 var ball_mod_colors: Dictionary = {}
 
 var _game: GameRun
@@ -53,7 +52,6 @@ func setup(game: GameRun) -> void:
 	card_data = game.card_data
 	ball_mod_data = game.ball_mod_data
 	ball_mod_order = game.ball_mod_order
-	ball_mod_counts = game.ball_mod_counts
 	ball_mod_colors = game.ball_mod_colors
 	var config: Dictionary = game.balance_data.shop_data
 	max_card_offers = config.max_cards
@@ -266,7 +264,7 @@ func _build_shop_mod_buttons() -> void:
 	if shop_ball_mods_buttons == null:
 		return
 	for mod_id in ball_mod_order:
-		var count: int = int(ball_mod_counts.get(mod_id, 0))
+		var count: int = int(_game.ball_mod_counts.get(mod_id, 0))
 		var mod: Dictionary = ball_mod_data[mod_id]
 		var shop_mod_id := mod_id
 		var cost: int = _price(mod["cost"])
@@ -281,8 +279,8 @@ func _build_shop_mod_buttons() -> void:
 		button.pressed.connect(func() -> void:
 			if _game._can_afford(cost):
 				_game._spend_gold(cost, mod.name)
-				var new_count: int = int(ball_mod_counts.get(shop_mod_id, 0)) + 1
-				ball_mod_counts[shop_mod_id] = new_count
+				var new_count: int = int(_game.ball_mod_counts.get(shop_mod_id, 0)) + 1
+				_game.ball_mod_counts[shop_mod_id] = new_count
 				_game._set_info_text("%s buff acquired." % mod["name"])
 				_game._refresh_mod_buttons()
 				_game._update_labels()

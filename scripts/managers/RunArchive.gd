@@ -12,6 +12,7 @@ var expert_unlocked: bool = false
 var notice: String = ""
 var _path: String
 var _read_only: bool = false
+var _displaced_record: Dictionary = {}
 
 func _init(path: String = "user://runs.dat") -> void:
 	_path = path
@@ -73,8 +74,8 @@ func finish(record: Dictionary) -> bool:
 	checkpoint = {}
 	expert_unlocked = expert_unlocked or record.won
 	history.push_front(record)
-	if history.size() > HISTORY_LIMIT:
-		history.pop_back()
+	# A late clear can undo a defeat while this scene is alive.
+	_displaced_record = history.pop_back() if history.size() > HISTORY_LIMIT else {}
 	return _commit(true)
 
 func abandon() -> bool:
@@ -85,6 +86,9 @@ func abandon() -> bool:
 func revive(previous: Dictionary) -> bool:
 	if not history.is_empty() and not history.front().won:
 		history.pop_front()
+		if not _displaced_record.is_empty():
+			history.append(_displaced_record)
+			_displaced_record = {}
 	checkpoint = previous
 	return _commit(true)
 

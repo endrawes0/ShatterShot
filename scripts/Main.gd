@@ -871,7 +871,7 @@ func _on_map_room_selected(room_id: String) -> void:
 			return
 
 func _focus_map_buttons() -> void:
-	if map_buttons == null:
+	if map_buttons == null or journey.inventory_open or not map_panel.visible:
 		return
 	var buttons: Array[Button] = []
 	for child in map_buttons.get_children():
@@ -1126,7 +1126,10 @@ func _on_ball_lost(ball: Node) -> void:
 
 func _on_ball_caught(ball: Node) -> void:
 	run.catches += 1
+	var prior_block: int = run.block
 	journey.on_catch(ball)
+	if state == GameState.PLANNING and run.block != prior_block:
+		_refresh_hand()
 	if ball.is_in_group("bounce_balls"):
 		Audio.impacts.play("catch")
 	if ball is Node2D:
@@ -1858,11 +1861,15 @@ func _on_brick_destroyed(brick: Node2D) -> void:
 			_apply_brick_damage_cap(target, 999)
 	if card_context != null:
 		card_context.on_brick_destroyed(brick.global_position)
+	if state == GameState.PLANNING:
+		_refresh_hand()
 	_update_labels()
 	if encounter_manager.check_victory():
 		_end_encounter()
 
 func _on_brick_damaged(_brick: Node) -> void:
+	if state == GameState.PLANNING:
+		_refresh_hand()
 	_update_labels()
 
 func _discard_hand() -> void:

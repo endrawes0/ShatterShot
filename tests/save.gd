@@ -149,6 +149,7 @@ func _run() -> void:
 	app.end_run_to_menu()
 	await _reload()
 	_check(not app.has_saved_run() and app.run_archive.history.size() == 2, "Abandon clears save but keeps history")
+	await _resume_shop_and_revival()
 	_damage(SAVE)
 	_damage(SAVE + ".bak")
 	await _reload()
@@ -210,3 +211,35 @@ func _settings_round_trip() -> void:
 	_check(config.load(path) == OK and config.get_value("custom", "keep") == "yes", "Unrelated keys survive settings writes")
 	app._settings = previous
 	DirAccess.remove_absolute(path)
+
+func _resume_shop_and_revival() -> void:
+	app.start_new_run(SEED)
+	game = app.run_instance
+	game.run.gold = 400
+	game._enter_room("shop")
+	game.shop_manager._handle_shop_discount()
+	game._on_shop_leave_pressed()
+	await _reload()
+	app.resume_run()
+	game = app.run_instance
+	game._enter_room("shop")
+	_check(game.shop_manager.card_price == 36 and game.shop_manager._get_discount_remaining() == 4, "Restore discount price and paid count")
+	game.shop_ball_mods_buttons.get_child(0).pressed.emit()
+	_check(game.run.gold == 305 and game.ball_mod_counts.get("explosive", 0) == 1, "Resumed shop delivers paid mod to active inventory")
+	game._on_shop_leave_pressed()
+	await _reload()
+	app.resume_run()
+	game = app.run_instance
+	_check(game.ball_mod_counts.get("explosive", 0) == 1, "Purchase survives another reload")
+	var archive: RefCounted = app.run_archive
+	var record: Dictionary = archive.history.front()
+	while archive.history.size() < archive.HISTORY_LIMIT:
+		var copy: Dictionary = record.duplicate()
+		copy.seed = archive.history.size() + 1
+		archive.history.append(copy)
+	var previous: Array = archive.history.duplicate(true)
+	game._enter_room("combat")
+	game._transition_event("planning_lose")
+	game._end_encounter()
+	await _reload()
+	_check(app.run_archive.history == previous, "Revival restores displaced oldest run after disk reload")

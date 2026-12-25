@@ -126,7 +126,7 @@ func set_face(button: Button, instance: Dictionary, hand: bool) -> void:
 		button.modulate = Color.WHITE if advice.allowed else Color(0.62, 0.69, 0.74)
 		button.set_meta("advice", advice.text)
 		hint += "\n" + advice.text
-		if button.is_hovered() and game._is_planning_state():
+		if (button.is_hovered() or button.has_focus()) and game._is_planning_state():
 			game.readout.preview(instance.id, advice.text)
 	button.tooltip_text = hint
 
@@ -180,6 +180,7 @@ func refresh_hand(cards: Array, disabled: bool, on_pressed: Callable) -> void:
 		if button.get_index() != index:
 			hand_container.move_child(button, index)
 	for stale: Button in existing.values():
+		_preview(stale, false)
 		hand_container.remove_child(stale)
 		stale.queue_free()
 

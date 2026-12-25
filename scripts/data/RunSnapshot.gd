@@ -34,6 +34,7 @@ static func capture(game: GameRun) -> Dictionary:
 		"act": map.active_act_index, "route": map.discovered_rooms.keys(),
 		"pool": game.card_pool, "deck": game.deck_manager.deck, "next_id": game.deck_manager.next_card_instance_id,
 		"draw": game.deck_manager.draw_pile.map(func(card: Dictionary) -> int: return card.id),
+		"discount_purchases": game.shop_manager.shop_discount_purchases,
 		"mods": game.ball_mod_counts, "active_mod": game.active_ball_mod,
 		"persist": game.persist_ball_mods, "reserve": game.pending_next_encounter_bonus_balls,
 		"speed_setting": game.paddle_speed_setting_multiplier,
@@ -48,6 +49,8 @@ static func valid(data: Dictionary) -> bool:
 	if data.seed <= 0 or data.act < 0 or data.next_id < 1 or data.reserve < 0:
 		return false
 	if not data.get("run") is Dictionary or not data.get("mods") is Dictionary:
+		return false
+	if not data.get("discount_purchases", 0) is int or data.get("discount_purchases", 0) < 0:
 		return false
 	if not data.get("persist") is bool or not data.get("active_mod") is String:
 		return false
@@ -118,6 +121,8 @@ static func restore(game: GameRun, data: Dictionary) -> bool:
 	deck.draw_pile.clear()
 	for id: int in data.draw:
 		deck.draw_pile.append(instances[id])
+	game.shop_manager.shop_discount_purchases = data.get("discount_purchases", 0)
+	game.shop_manager.refresh_prices()
 	game.ball_mod_counts = data.mods.duplicate()
 	game.active_ball_mod = data.active_mod
 	game.persist_ball_mods = data.persist

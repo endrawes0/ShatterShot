@@ -22,6 +22,7 @@ var _stack: VBoxContainer
 var _gear: Button
 var _buttons: Array[Button] = []
 var _epoch: int = 0
+var _return_focus: Control
 
 func setup(owner_game: GameRun) -> void:
 	game = owner_game
@@ -289,10 +290,24 @@ func toggle_inventory() -> void:
 		_veil.hide()
 		inventory_open = false
 		game._set_board_paused(false)
+		if is_instance_valid(_return_focus) and _return_focus.is_visible_in_tree() and not _return_focus.is_queued_for_deletion():
+			_return_focus.grab_focus()
+		elif game.map_panel.visible:
+			game._focus_map_buttons()
+		elif game.shop_panel.visible:
+			game._focus_shop_buttons()
+		else:
+			for panel: Control in [game.reward_panel, game.treasure_panel]:
+				if panel.visible:
+					var actions: Array[BaseButton] = []
+					game._collect_buttons(panel, actions)
+					game._apply_focus_chain(actions)
+		_return_focus = null
 		return
 	if not _gear.visible or game._actions_blocked() or game.act_transition_manager.current_step() != ActTransitionManager.Step.NONE:
 		return
 	inventory_open = true
+	_return_focus = game.get_viewport().gui_get_focus_owner()
 	game._set_board_paused(true)
 	var run: RunState = game.run
 	_heading("Run inventory", "%s    /    Seed %d    /    %d cards    /    %d gold" % ["Expert" if run.difficulty else "Standard", game.run_seed, game.deck_manager.deck.size(), run.gold])
