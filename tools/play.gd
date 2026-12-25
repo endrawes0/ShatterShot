@@ -19,16 +19,32 @@ func _run() -> void:
 		# Block between commands so the model's thinking time costs no game time.
 		var line: String = OS.read_string_from_stdin()
 		if line.is_empty():
+			for child in root.get_node("Audio").get_children():
+				if child is AudioStreamPlayer:
+					child.stop()
+			# The audio mixer runs on wall time even with fixed physics ticks.
+			await process_frame
+			OS.delay_msec(100)
+			await process_frame
 			quit()
 			return
 		var request: Dictionary = JSON.parse_string(line)
 		var result: Dictionary = await _command(request)
 		print("SHATTERSHOT ", JSON.stringify(result))
 
+func _start_from_menu(seed_value: int) -> void:
+	if app.has_run():
+		app.end_run_to_menu()
+	var menu: Node = app.menu_instance
+	menu.start_button.pressed.emit()
+	if seed_value > 0:
+		menu.seed_input.text = str(seed_value)
+	menu.seed_dialog.get_ok_button().pressed.emit()
+
 func _command(request: Dictionary) -> Dictionary:
 	var command: String = request.command
 	if command == "new_run":
-		app.start_new_run(int(request.seed))
+		_start_from_menu(int(request.seed))
 		game = app.run_instance
 		await process_frame
 		await process_frame
@@ -137,6 +153,13 @@ func _snapshot() -> Dictionary:
 	elif game.map_panel.visible:
 		_collect_buttons(game.map_buttons)
 		state.act = game.map_label.text
+		var plan: Dictionary = game.map_manager.get_active_plan_summary()
+		state.routes = plan.visible_edges
+		var rooms: Dictionary = {}
+		for room in plan.rooms:
+			if room.id in plan.visible_room_ids:
+				rooms[room.id] = room.type
+		state.rooms = rooms
 	elif game.reward_panel.visible:
 		_collect_buttons(game.reward_panel)
 	elif game.state in [StateManager.GameState.PLANNING, StateManager.GameState.VOLLEY]:
@@ -171,7 +194,8 @@ func _combat() -> Dictionary:
 		"energy": game.energy, "block": game.block, "pattern": game.current_pattern,
 		"threat": game.encounter_manager.calculate_threat(game.act_threat_multiplier),
 		"draw": game.deck_manager.draw_pile.size(), "discard": game.deck_manager.discard_pile.size(),
-		"reserve": paddle.reserve_count, "mod": game.active_ball_mod,
+		"launches_left": paddle.reserve_count, "mod": game.active_ball_mod,
+		"launch_damage": 1 + game.volley_damage_bonus, "paddle_speed": paddle.speed,
 		"field": [layout.x, layout.y], "paddle": [paddle.position.x, paddle.position.y, paddle.half_width],
 		"balls": balls, "bricks": bricks
 	}

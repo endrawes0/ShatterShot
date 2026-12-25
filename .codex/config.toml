@@ -1,5 +1,6 @@
 [mcp_servers.shattershot]
 command = "uv"
 args = ["run", "--script", "tools/shattershot_mcp.py"]
+env_vars = ["GODOT_BIN"]
 startup_timeout_sec = 45
 tool_timeout_sec = 60
