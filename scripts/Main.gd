@@ -1175,7 +1175,6 @@ func _confirm_forfeit_volley() -> void:
 	_forfeit_volley()
 
 func _apply_volley_threat() -> void:
-	_discard_hand()
 	var incoming: int = run.apply_threat(encounter_manager.calculate_threat(act_threat_multiplier))
 	if run.hp <= 0:
 		_transition_event("volley_lose")

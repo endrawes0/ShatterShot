@@ -5,6 +5,11 @@ This document is intended to be a “source of truth” overview of the current 
 ## Cards
 Card definitions live in `data/balance/cards.tres`.
 
+### Saving Cards
+Unplayed cards stay in your hand between volleys in the same fight. Each planning phase adds up to four new cards by default, with a maximum of seven cards in hand. If you save five cards, you draw two. Forfeiting reserve launches keeps your cards.
+
+Pressing `Tab` during planning discards your hand, applies threat damage and starts a new turn.
+
 ### Starting Deck
 From `starting_deck` in `data/balance/cards.tres`:
 - Punch x4
