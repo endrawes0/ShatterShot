@@ -9,6 +9,7 @@ const BALL_SCENE: PackedScene = preload("res://scenes/Ball.tscn")
 const LAUNCH_DELAY: float = 0.1
 
 var damage_bonus: int = 0
+var damage_multiplier: int = 1
 var extra_balls: int = 0
 var reserve: int = 0
 var speed_multiplier: float = 1.0
@@ -17,6 +18,7 @@ var active_balls: Array[Ball] = []
 
 func begin_turn(bonus: int) -> void:
 	damage_bonus = 0
+	damage_multiplier = 1
 	extra_balls = bonus
 	reserve = 0
 	speed_multiplier = 1.0
@@ -31,7 +33,7 @@ func can_launch_reserve() -> bool:
 func launch(origin: Vector2, speed_factor: float, mod_id: String, colors: Dictionary) -> void:
 	launch_cooldown = LAUNCH_DELAY
 	var ball: Ball = BALL_SCENE.instantiate() as Ball
-	ball.damage = 1 + damage_bonus
+	ball.damage = (1 + damage_bonus) * damage_multiplier
 	ball.speed *= speed_multiplier * speed_factor
 	ball.set_mod_colors(colors)
 	ball.set_ball_mod(mod_id)

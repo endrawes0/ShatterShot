@@ -5,7 +5,7 @@ class_name CardData
 @export var card_pool: Array[String] = []
 @export var starting_deck: Array[String] = []
 
-const MAX_CHARGE: int = 2
+const MAX_CHARGE: int = 3
 
 # The HUD and resolver use the same values. Never mutate the shared balance resource.
 static func describe(catalog: Dictionary, instance: Dictionary, preview_upgrade: bool = false) -> Dictionary:
@@ -22,5 +22,5 @@ static func describe(catalog: Dictionary, instance: Dictionary, preview_upgrade:
 	if card_id == "charge":
 		var charge: int = clampi(int(instance.get("charge", 0)), 0, MAX_CHARGE)
 		card["power"] += charge
-		card["desc"] = "+%d damage. Retain for +1 each turn (%d/%d)." % [card["power"], charge, MAX_CHARGE]
+		card["desc"] = "+%d damage. Retain for +1 per volley (max %d)." % [card["power"], card["power"] + MAX_CHARGE - charge]
 	return card

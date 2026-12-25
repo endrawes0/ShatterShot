@@ -43,26 +43,26 @@ card_data = {
 }
 },
 "cascade": {
-"cost": 2,
-"desc": "Destroy 2 random bricks +1 per extra launch (max +3).",
+"cost": 3,
+"desc": "Every third break this volley blasts nearby bricks for 1.",
 "name": "Cascade",
-"power": 2,
+"power": 1,
 "rarity": "rare",
 "type": "offense",
 "upgrade": {
-"desc": "Destroy 3 random bricks +1 per extra launch (max +3).",
-"power": 3
+"desc": "Every third break this volley blasts nearby bricks for 2.",
+"power": 2
 }
 },
 "charge": {
 "cost": 1,
-"desc": "+1 damage. Retain for +1 per turn, twice.",
+"desc": "+1 damage. Retain for +1 per volley, 3 times.",
 "name": "Charge",
 "power": 1,
 "rarity": "uncommon",
 "type": "offense",
 "upgrade": {
-"desc": "+2 damage. Retain for +1 per turn, twice.",
+"desc": "+2 damage. Retain for +1 per volley, 3 times.",
 "power": 2
 }
 },
@@ -80,14 +80,14 @@ card_data = {
 },
 "fortify": {
 "cost": 2,
-"desc": "Gain 7 block now and again next turn.",
+"desc": "Gain 12 block. Keep unused block for one more turn.",
 "name": "Fortify",
-"power": 7,
+"power": 12,
 "rarity": "uncommon",
 "type": "defense",
 "upgrade": {
-"desc": "Gain 10 block now and again next turn.",
-"power": 10
+"desc": "Gain 16 block. Keep unused block for one more turn.",
+"power": 16
 }
 },
 "guard": {
@@ -128,14 +128,14 @@ card_data = {
 },
 "magnet": {
 "cost": 2,
-"desc": "Slow balls and widen paddle this turn.",
+"desc": "Pull bonus balls within 210 px toward the paddle this volley.",
 "name": "Magnet",
-"power": 1,
+"power": 210,
 "rarity": "common",
 "type": "utility",
 "upgrade": {
-"desc": "Slow balls this volley. Widen paddle for 2 turns.",
-"power": 2
+"desc": "Pull bonus balls within 310 px toward the paddle this volley.",
+"power": 310
 }
 },
 "moab": {
@@ -151,16 +151,13 @@ card_data = {
 }
 },
 "overclock": {
-"cost": 0,
-"desc": "Gain 2 energy and add a Wound to your deck. Exhaust.",
-"exhaust": true,
+"cost": 1,
+"desc": "Double ball speed and damage this volley.",
 "name": "Overclock",
-"power": 2,
 "rarity": "rare",
-"type": "utility",
+"type": "offense",
 "upgrade": {
-"desc": "Gain 3 energy and add a Wound to your deck. Exhaust.",
-"power": 3
+"cost": 0
 }
 },
 "parry": {
@@ -187,14 +184,14 @@ card_data = {
 },
 "purge": {
 "cost": 1,
-"desc": "Remove all Wounds in hand for 5 block each.",
+"desc": "Remove regen from up to 3 random bricks.",
 "name": "Purge",
-"power": 5,
+"power": 3,
 "rarity": "uncommon",
 "type": "defense",
 "upgrade": {
-"desc": "Remove all Wounds in hand for 8 block each.",
-"power": 8
+"desc": "Remove regen from up to 5 random bricks.",
+"power": 5
 }
 },
 "quickdraw": {
@@ -222,14 +219,14 @@ card_data = {
 }
 },
 "ricochet": {
-"cost": 1,
-"desc": "Each catch adds +1 damage to that return this volley.",
+"cost": 2,
+"desc": "Each catch stacks +1 damage on that ball this volley.",
 "name": "Ricochet",
 "power": 1,
 "rarity": "common",
 "type": "offense",
 "upgrade": {
-"desc": "Each catch adds +2 damage to that return this volley.",
+"desc": "Each catch stacks +2 damage on that ball this volley.",
 "power": 2
 }
 },
@@ -244,16 +241,15 @@ card_data = {
 }
 },
 "salvage": {
-"cost": 0,
-"desc": "First bonus ball catch this volley gives 8 gold. Exhaust.",
-"exhaust": true,
+"cost": 1,
+"desc": "+2 gold per bonus ball catch this volley.",
 "name": "Salvage",
-"power": 8,
+"power": 2,
 "rarity": "uncommon",
 "type": "utility",
 "upgrade": {
-"desc": "First bonus ball catch this volley gives 12 gold. Exhaust.",
-"power": 12
+"desc": "+3 gold per bonus ball catch this volley.",
+"power": 3
 }
 },
 "shield_bash": {
