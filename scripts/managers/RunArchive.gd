@@ -35,7 +35,7 @@ func _read(path: String) -> Dictionary:
 	if file == null or file.get_length() > MAX_BYTES:
 		return {}
 	var checksum: String = file.get_line()
-	var body: String = file.get_as_text()
+	var body: String = file.get_line()
 	if body.is_empty() or body.sha256_text() != checksum:
 		return {}
 	var data: Variant = Marshalls.base64_to_variant(body, false)
@@ -58,9 +58,9 @@ func _read(path: String) -> Dictionary:
 				return {}
 	return data
 
-func save_room(game: GameRun) -> bool:
+func save_room(game: GameRun, first_room: bool = false) -> bool:
 	checkpoint = RunSnapshot.capture(game)
-	return _commit()
+	return _commit(first_room)
 
 func finish(record: Dictionary) -> bool:
 	checkpoint = {}
