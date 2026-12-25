@@ -140,7 +140,7 @@ mcp = FastMCP(
     instructions=(
         "Start a run, press the displayed action IDs, then advance to steer during volleys. "
         "The game waits between calls. Positions are pixels from top left. Paddle is [x,y,half_width], "
-        "balls are [x,y,vx,vy,damage], bricks are [x,y,hp,optional flags]. "
+        "balls and bonus_balls are [x,y,vx,vy,damage], bricks are [x,y,hp,optional flags]. "
         "Advance through animations when no actions are available."
     ),
     lifespan=lifespan,
@@ -176,6 +176,7 @@ async def advance(
 ) -> dict[str, Any]:
     """Run up to 30 seconds at 60 fps, stopping on phase change. Move toward target_x
     at normal paddle speed. Optional follow_ball tracks the lowest descending ball.
+    Steer after a clear to catch bonuses before taking rewards.
     """
     return await session.command("advance", frames=frames, target_x=target_x, follow_ball=follow_ball)
 

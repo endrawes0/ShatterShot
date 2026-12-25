@@ -23,7 +23,8 @@ The server starts a headless copy by default. Use `new_run(seed=12345, windowed=
 1. Call `new_run(seed=12345)` and pass the Combat action ID to `press`.
 2. Use `observe` to inspect the current actions and board. Pass a card's action ID to `press`, then use `press(action="launch")`.
 3. Use `advance(frames=30, target_x=408)` to steer for half a second, or set `follow_ball=true` to follow a descending ball. The simulation stops early on a phase change.
-4. Use the latest action IDs for rewards, map routes and shop purchases.
+4. Check `bonus_balls` for balls spawned by broken bricks. The same steering controls work while `post_clear` is true. Catch a bonus ball then to heal, or a regular ball to bank an extra launch. The run reports combat returns in `bonus_returns`, post-clear bonus catches in `bonus_heals` (even at full health), and banked launches in `next_launch_bonus`.
+5. Use the latest action IDs for rewards, map routes and shop purchases.
 
 ## Project Layout
 - `scenes/`: gameplay and UI scenes (`MainMenu`, `Main`, `Shop`, `Settings`, etc.).

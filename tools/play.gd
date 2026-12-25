@@ -3,6 +3,8 @@ extends SceneTree
 
 var windowed: bool = DisplayServer.get_name() != "headless"
 var last_frame: int = 0
+var bonus_returns: int = 0
+var bonus_heals: int = 0
 var app: Node
 var game: Node
 var buttons: Dictionary = {}
@@ -13,6 +15,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	app = root.get_node("App")
+	node_added.connect(_track_bonus_ball)
 	if windowed:
 		root.mode = Window.MODE_WINDOWED
 		root.size = Vector2i(1120, 720)
@@ -48,6 +51,16 @@ func _run() -> void:
 		var result: Dictionary = await _command(request)
 		print("SHATTERSHOT ", JSON.stringify(result))
 
+func _track_bonus_ball(node: Node) -> void:
+	if node.is_in_group("bounce_balls"):
+		node.caught.connect(_bonus_caught)
+
+func _bonus_caught(_ball: Node) -> void:
+	if game.post_clear_catch_active:
+		bonus_heals += 1
+	else:
+		bonus_returns += 1
+
 func _pace_frame() -> void:
 	var remaining: int = 16667 - (Time.get_ticks_usec() - last_frame)
 	if remaining > 0:
@@ -55,6 +68,8 @@ func _pace_frame() -> void:
 	last_frame = Time.get_ticks_usec()
 
 func _start_from_menu(seed_value: int) -> void:
+	bonus_returns = 0
+	bonus_heals = 0
 	if app.has_run():
 		app.end_run_to_menu()
 	var menu: Node = app.menu_instance
@@ -103,11 +118,11 @@ func _advance(request: Dictionary) -> int:
 		var target: Variant = request.target_x
 		if request.follow_ball:
 			var lowest: float = -INF
-			for ball: Node in game.active_balls:
-				if ball.velocity.y > 0 and ball.position.y > lowest:
+			for ball: Node in get_nodes_in_group("balls"):
+				if ball.velocity.y > 0 and ball.position.y > lowest and ball.position.y < game.paddle.position.y:
 					lowest = ball.position.y
 					target = ball.position.x
-		if target != null and game.state in [StateManager.GameState.PLANNING, StateManager.GameState.VOLLEY]:
+		if target != null and (game.post_clear_catch_active or game.state in [StateManager.GameState.PLANNING, StateManager.GameState.VOLLEY]):
 			var distance: float = float(target) - game.paddle.position.x
 			var strength: float = minf(1.0, absf(distance) * 60.0 / game.paddle.speed)
 			Input.action_press("ui_right" if distance > 0 else "ui_left", strength)
@@ -190,7 +205,11 @@ func _snapshot() -> Dictionary:
 		if game.state == StateManager.GameState.PLANNING and _can_launch():
 			_collect_buttons(game.hand_container)
 		_collect_buttons(game.mods_panel)
+	if game.post_clear_catch_active or game.state in [StateManager.GameState.PLANNING, StateManager.GameState.VOLLEY]:
 		state.merge(_combat())
+	state.bonus_returns = bonus_returns
+	state.bonus_heals = bonus_heals
+	state.next_launch_bonus = game.pending_next_encounter_bonus_balls
 	return state
 
 func _combat() -> Dictionary:
@@ -199,6 +218,10 @@ func _combat() -> Dictionary:
 	var balls: Array = []
 	for ball: Node in game.active_balls:
 		balls.append([ball.position.x, ball.position.y, ball.velocity.x, ball.velocity.y, ball.damage])
+	var bonus_balls: Array = []
+	for ball: Node in get_nodes_in_group("bounce_balls"):
+		if not ball.is_queued_for_deletion():
+			bonus_balls.append([ball.position.x, ball.position.y, ball.velocity.x, ball.velocity.y, ball.damage])
 	var bricks: Array = []
 	for brick: Node in game.encounter_manager.get_bricks():
 		var row: Array = [brick.position.x, brick.position.y, brick.hp]
@@ -219,5 +242,6 @@ func _combat() -> Dictionary:
 		"launches_left": paddle.reserve_count, "mod": game.active_ball_mod,
 		"launch_damage": 1 + game.volley_damage_bonus, "paddle_speed": paddle.speed,
 		"field": [layout.x, layout.y], "paddle": [paddle.position.x, paddle.position.y, paddle.half_width],
-		"balls": balls, "bricks": bricks
+		"balls": balls, "bonus_balls": bonus_balls, "bricks": bricks,
+		"post_clear": game.post_clear_catch_active
 	}
