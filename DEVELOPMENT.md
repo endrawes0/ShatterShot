@@ -18,7 +18,7 @@
 
 The project registers `shattershot` in `.codex/config.toml`. Other stdio clients can run `uv run --script tools/shattershot_mcp.py` from the repository root. The server looks for Godot in `GODOT_BIN`, `../Godot_v4.5.1`, `builds/tools/Godot_v4.5.1`, then `godot` on PATH.
 
-Each server starts a headless copy on first use. It keeps its own progress and waits between commands. Reconnect after changing the game to load a fresh copy.
+The server starts a headless copy by default. Use `new_run(seed=12345, windowed=true)` to watch the MCP player in a desktop window. Both modes wait between commands. Switching modes or reconnecting loads a fresh copy with isolated progress.
 
 1. Call `new_run(seed=12345)` and pass the Combat action ID to `press`.
 2. Use `observe` to inspect the current actions and board. Pass a card's action ID to `press`, then use `press(action="launch")`.

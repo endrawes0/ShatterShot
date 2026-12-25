@@ -1,6 +1,8 @@
 # Dedicated SceneTree used only by the MCP child process.
 extends SceneTree
 
+var windowed: bool = DisplayServer.get_name() != "headless"
+var last_frame: int = 0
 var app: Node
 var game: Node
 var buttons: Dictionary = {}
@@ -11,13 +13,27 @@ func _initialize() -> void:
 
 func _run() -> void:
 	app = root.get_node("App")
+	if windowed:
+		root.mode = Window.MODE_WINDOWED
+		root.size = Vector2i(1120, 720)
+		root.title = "ShatterShot — MCP"
+		process_frame.connect(_pace_frame)
 	var menu: Node = load("res://scenes/MainMenu.tscn").instantiate()
 	root.add_child(menu)
 	current_scene = menu
 	await process_frame
 	while true:
 		# Block between commands so the model's thinking time costs no game time.
-		var line: String = OS.read_string_from_stdin()
+		var line: String
+		if windowed:
+			paused = true
+			while not FileAccess.file_exists("res://.command"):
+				await process_frame
+			line = FileAccess.get_file_as_string("res://.command")
+			DirAccess.remove_absolute(ProjectSettings.globalize_path("res://.command"))
+			paused = false
+		else:
+			line = OS.read_string_from_stdin()
 		if line.is_empty():
 			for child in root.get_node("Audio").get_children():
 				if child is AudioStreamPlayer:
@@ -31,6 +47,12 @@ func _run() -> void:
 		var request: Dictionary = JSON.parse_string(line)
 		var result: Dictionary = await _command(request)
 		print("SHATTERSHOT ", JSON.stringify(result))
+
+func _pace_frame() -> void:
+	var remaining: int = 16667 - (Time.get_ticks_usec() - last_frame)
+	if remaining > 0:
+		OS.delay_usec(remaining)
+	last_frame = Time.get_ticks_usec()
 
 func _start_from_menu(seed_value: int) -> void:
 	if app.has_run():

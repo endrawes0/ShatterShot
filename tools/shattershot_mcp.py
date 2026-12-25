@@ -38,6 +38,7 @@ class Session:
         self.lock = asyncio.Lock()
         self.process = None
         self.workspace = None
+        self.windowed = False
 
     async def start(self):
         binary = godot_binary()
@@ -52,12 +53,19 @@ class Session:
         shutil.copy(ROOT / "tools/play.gd", project)
         (project / "override.cfg").write_text('[application]\nconfig/name="ShatterShot MCP"\n')
         env = dict(os.environ, XDG_DATA_HOME=str(project / ".userdata"))
-        command = [binary, "--headless", "--path", str(project)]
+        command = [binary, "--path", str(project)]
         self.process = await asyncio.create_subprocess_exec(
-            *command, "--import", env=env, stdout=asyncio.subprocess.DEVNULL
+            *command, "--headless", "--import", env=env, stdout=asyncio.subprocess.DEVNULL
         )
         if await self.process.wait():
             raise RuntimeError("Godot project import failed. Check the MCP server log.")
+        if self.windowed:
+            command.extend(["--windowed", "--resolution", "1120x720", "--rendering-method", "gl_compatibility"])
+            if env.get("WAYLAND_DISPLAY") and Path("/mnt/wslg").is_dir():
+                env.setdefault("LIBGL_ALWAYS_SOFTWARE", "1")
+                command.extend(["--display-driver", "wayland", "--rendering-driver", "opengl3_es"])
+        else:
+            command.append("--headless")
         self.process = await asyncio.create_subprocess_exec(
             *command, "--fixed-fps", "60", "--script", "res://play.gd",
             env=env, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
@@ -65,7 +73,9 @@ class Session:
 
     async def close(self):
         if self.process is not None and self.process.returncode is None:
-            if self.process.stdin:
+            if self.windowed and self.process.stdin:
+                self.send_window_command("")
+            elif self.process.stdin:
                 self.process.stdin.close()
             try:
                 await asyncio.wait_for(self.process.wait(), timeout=1)
@@ -77,15 +87,27 @@ class Session:
             self.workspace.cleanup()
             self.workspace = None
 
-    async def command(self, command, **args):
+    def send_window_command(self, message):
+        path = Path(self.workspace.name) / ".command"
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text(message)
+        temporary.replace(path)
+
+    async def command(self, command, *, windowed=None, **args):
         async with self.lock:
             try:
                 async with asyncio.timeout(45):
+                    if windowed is not None and self.windowed != windowed:
+                        await self.close()
+                        self.windowed = windowed
                     if self.process is None:
                         await self.start()
                     message = json.dumps({"command": command, **args})
-                    self.process.stdin.write((message + "\n").encode())
-                    await self.process.stdin.drain()
+                    if self.windowed:
+                        self.send_window_command(message)
+                    else:
+                        self.process.stdin.write((message + "\n").encode())
+                        await self.process.stdin.drain()
                     while line := await self.process.stdout.readline():
                         if line.startswith(REPLY):
                             result = json.loads(line[len(REPLY):])
@@ -126,9 +148,12 @@ mcp = FastMCP(
 
 
 @mcp.tool()
-async def new_run(seed: Annotated[int, Field(ge=0, le=2147483647)] = 0) -> dict[str, Any]:
-    """Replace the isolated MCP run and return its map. Zero picks a random seed."""
-    return await session.command("new_run", seed=seed)
+async def new_run(
+    seed: Annotated[int, Field(ge=0, le=2147483647)] = 0,
+    windowed: bool = False,
+) -> dict[str, Any]:
+    """Start a fresh run. Zero picks a random seed. Set windowed=true to watch on the desktop."""
+    return await session.command("new_run", seed=seed, windowed=windowed)
 
 
 @mcp.tool()
