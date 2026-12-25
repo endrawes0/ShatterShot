@@ -39,12 +39,10 @@ func _run() -> void:
 		else:
 			line = OS.read_string_from_stdin()
 		if line.is_empty():
-			for child in root.get_node("Audio").get_children():
-				if child is AudioStreamPlayer:
-					child.stop()
+			app.prepare_shutdown()
 			# The audio mixer runs on wall time even with fixed physics ticks.
 			await process_frame
-			OS.delay_msec(100)
+			OS.delay_msec(200)
 			await process_frame
 			quit()
 			return

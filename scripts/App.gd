@@ -41,11 +41,19 @@ func request_quit() -> void:
 	if _quitting:
 		return
 	_quitting = true
-	_audio_call("stop_all_music")
+	prepare_shutdown()
 	# Give the mixer a cycle to release streams, even on the slower dummy driver.
 	# Keep this bounded when the audio server has stopped responding.
 	await get_tree().create_timer(0.18, true, false, true).timeout
 	get_tree().quit()
+
+func prepare_shutdown() -> void:
+	# No new collisions or cues while the mixer retires the last playback buffers.
+	if has_run():
+		run_instance.process_mode = Node.PROCESS_MODE_DISABLED
+	_audio_call("stop_all_music")
+	for player: AudioStreamPlayer in get_tree().root.find_children("*", "AudioStreamPlayer", true, false):
+		player.stop()
 
 func _ensure_spacebar_not_ui_select() -> void:
 	if not InputMap.has_action("ui_select"):

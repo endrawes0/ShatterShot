@@ -10,11 +10,12 @@ func _run() -> void:
 	await process_frame
 	app.show_menu()
 	await process_frame
+	root.get_node("Audio").impacts.play("catch")
 	if "window" in OS.get_cmdline_user_args():
 		root.close_requested.emit()
 	else:
 		app.menu_instance.quit_button.pressed.emit()
-	for player: Node in root.get_node("Audio").get_children():
-		if player is AudioStreamPlayer and player.playing:
-			push_error("Music still playing after quit request")
+	for player: AudioStreamPlayer in root.find_children("*", "AudioStreamPlayer", true, false):
+		if player.playing:
+			push_error("Audio still playing after quit request")
 	print("Quit requested with a paused run")
