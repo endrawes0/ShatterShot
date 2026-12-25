@@ -33,6 +33,7 @@ func _reload() -> void:
 
 func _run() -> void:
 	app = root.get_node("App")
+	_settings_round_trip()
 	archive_script = app.run_archive.get_script()
 	_clean()
 	app.run_archive = archive_script.new(SAVE)
@@ -161,3 +162,36 @@ func _damage(path: String) -> void:
 	var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
 	file.store_string("truncated")
 	file.close()
+
+func _settings_round_trip() -> void:
+	var path: String = "user://test-settings.cfg"
+	var config: ConfigFile = ConfigFile.new()
+	config.set_value("graphics", "window_mode", -9)
+	config.set_value("graphics", "resolution", "invalid")
+	config.set_value("gameplay", "ball_speed_multiplier", 5)
+	config.set_value("gameplay", "paddle_speed_multiplier", 0.1)
+	config.set_value("visual", "vfx_enabled", "invalid")
+	config.set_value("visual", "vfx_intensity", -1)
+	config.set_value("audio", "master", 2.0)
+	config.set_value("custom", "keep", "yes")
+	_check(config.save(path) == OK, "Write settings fixture")
+	var previous: GameSettings = app._settings
+	app._settings = GameSettings.new(path)
+	_check(app.get_graphics_resolution() == DisplayServer.screen_get_size() and app.get_graphics_window_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN, "Invalid graphics preferences use defaults")
+	_check(app.get_ball_speed_multiplier() == 1.5 and app.get_paddle_speed_multiplier() == 0.5, "Speed preferences clamped")
+	_check(app.get_vfx_enabled() and app.get_vfx_intensity() == 0.0 and app._settings.master == 1.0, "Invalid effects and audio preferences sanitized")
+	app._settings.resolution = Vector2i(1280, 720)
+	app._settings.window_mode = DisplayServer.WINDOW_MODE_WINDOWED
+	app.set_audio_levels(0.25, 0.5, 0.75)
+	app.set_vfx_enabled(false)
+	app.set_vfx_intensity(0.5)
+	app.set_gameplay_speed_settings(1.25, 0.75)
+	var saved: GameSettings = GameSettings.new(path)
+	_check(saved.resolution == Vector2i(1280, 720) and saved.window_mode == DisplayServer.WINDOW_MODE_WINDOWED, "Graphics round trip")
+	_check(saved.master == 0.25 and saved.music == 0.5 and saved.sfx == 0.75, "Audio round trip")
+	_check(not saved.vfx_enabled and saved.vfx_intensity == 0.5, "VFX round trip")
+	_check(saved.ball_speed_multiplier == 1.25 and saved.paddle_speed_multiplier == 0.75, "Speed round trip")
+	config.clear()
+	_check(config.load(path) == OK and config.get_value("custom", "keep") == "yes", "Unrelated keys survive settings writes")
+	app._settings = previous
+	DirAccess.remove_absolute(path)

@@ -4,7 +4,6 @@ const MENU_SCENE: PackedScene = preload("res://scenes/MainMenu.tscn")
 const RUN_SCENE: PackedScene = preload("res://scenes/Main.tscn")
 const HELP_SCENE: PackedScene = preload("res://scenes/Help.tscn")
 const SETTINGS_SCENE: PackedScene = preload("res://scenes/Settings.tscn")
-const SETTINGS_PATH: String = "user://settings.cfg"
 const FALLBACK_BASE_RESOLUTION: Vector2i = Vector2i(800, 600)
 const UI_SCALE: float = 0.75
 const UI_PARTICLE_SCENE: PackedScene = preload("res://scenes/HitParticle.tscn")
@@ -30,12 +29,7 @@ var _ui_particles_root: Node2D = null
 var _ui_particle_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _menu_music_restart_after_run: bool = false
 var _rest_music_active_until_planning: bool = false
-var _settings_window_mode: int = DisplayServer.WINDOW_MODE_FULLSCREEN
-var _settings_resolution: Vector2i = Vector2i.ZERO
-var _settings_vfx_enabled: bool = true
-var _settings_vfx_intensity: float = 1.0
-var _settings_ball_speed_multiplier: float = 1.0
-var _settings_paddle_speed_multiplier: float = 1.0
+var _settings: GameSettings
 var _test_lab_unlocked: bool = false
 var _quitting: bool = false
 var unlock_manager: UnlockManager = null
@@ -312,36 +306,8 @@ func _ensure_settings() -> void:
 		get_tree().root.add_child(settings_instance)
 
 func _apply_saved_settings() -> void:
-	var config := ConfigFile.new()
-	var err: int = config.load(SETTINGS_PATH)
-	_settings_window_mode = DisplayServer.WINDOW_MODE_FULLSCREEN
-	_settings_resolution = DisplayServer.screen_get_size()
-	var audio_master: float = 1.0
-	var audio_music: float = 1.0
-	var audio_sfx: float = 1.0
-	_settings_vfx_enabled = true
-	_settings_vfx_intensity = 1.0
-	_settings_ball_speed_multiplier = 1.0
-	_settings_paddle_speed_multiplier = 1.0
-	if err == OK:
-		_settings_window_mode = int(config.get_value("graphics", "window_mode", _settings_window_mode))
-		var saved: Vector2i = config.get_value("graphics", "resolution", _settings_resolution)
-		if saved.x > 0 and saved.y > 0:
-			_settings_resolution = saved
-		audio_master = float(config.get_value("audio", "master", audio_master))
-		audio_music = float(config.get_value("audio", "music", audio_music))
-		audio_sfx = float(config.get_value("audio", "sfx", audio_sfx))
-		_settings_vfx_enabled = bool(config.get_value("visual", "vfx_enabled", _settings_vfx_enabled))
-		_settings_vfx_intensity = float(config.get_value("visual", "vfx_intensity", _settings_vfx_intensity))
-		_settings_ball_speed_multiplier = float(config.get_value("gameplay", "ball_speed_multiplier", _settings_ball_speed_multiplier))
-		_settings_paddle_speed_multiplier = float(config.get_value("gameplay", "paddle_speed_multiplier", _settings_paddle_speed_multiplier))
-	audio_master = clampf(audio_master, 0.0, 1.0)
-	audio_music = clampf(audio_music, 0.0, 1.0)
-	audio_sfx = clampf(audio_sfx, 0.0, 1.0)
-	_settings_vfx_intensity = clampf(_settings_vfx_intensity, 0.0, 1.0)
-	_settings_ball_speed_multiplier = clampf(_settings_ball_speed_multiplier, 0.5, 1.5)
-	_settings_paddle_speed_multiplier = clampf(_settings_paddle_speed_multiplier, 0.5, 1.5)
-	_audio_call("set_audio_levels", [audio_master, audio_music, audio_sfx])
+	_settings = GameSettings.new()
+	_audio_call("set_audio_levels", [_settings.master, _settings.music, _settings.sfx])
 	# Explicit launch flags override saved preferences for this session only.
 	_apply_graphics_settings(OS.get_environment("SHATTERSHOT_WINDOW_OVERRIDE") != "1")
 
@@ -512,12 +478,12 @@ func _connect_window_signals() -> void:
 
 func _apply_graphics_settings(apply_window: bool = true) -> void:
 	if apply_window:
-		DisplayServer.window_set_mode(_settings_window_mode)
-	if apply_window and _settings_window_mode == DisplayServer.WINDOW_MODE_WINDOWED:
+		DisplayServer.window_set_mode(_settings.window_mode)
+	if apply_window and _settings.window_mode == DisplayServer.WINDOW_MODE_WINDOWED:
 		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
 		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_RESIZE_DISABLED, false)
-		if _settings_resolution.x > 0 and _settings_resolution.y > 0:
-			DisplayServer.window_set_size(_settings_resolution)
+		if _settings.resolution.x > 0 and _settings.resolution.y > 0:
+			DisplayServer.window_set_size(_settings.resolution)
 	if get_tree() and get_tree().root:
 		var root := get_tree().root
 		root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
@@ -528,33 +494,25 @@ func notify_run_completed() -> void:
 	_menu_music_restart_after_run = true
 
 func _save_settings() -> void:
-	var config := ConfigFile.new()
-	config.load(SETTINGS_PATH)
-	config.set_value("graphics", "window_mode", _settings_window_mode)
-	config.set_value("graphics", "resolution", _settings_resolution)
-	config.set_value("audio", "master", get_audio_master())
-	config.set_value("audio", "music", get_audio_music())
-	config.set_value("audio", "sfx", get_audio_sfx())
-	config.set_value("visual", "vfx_enabled", _settings_vfx_enabled)
-	config.set_value("visual", "vfx_intensity", _settings_vfx_intensity)
-	config.set_value("gameplay", "ball_speed_multiplier", _settings_ball_speed_multiplier)
-	config.set_value("gameplay", "paddle_speed_multiplier", _settings_paddle_speed_multiplier)
-	var error: Error = config.save(SETTINGS_PATH)
+	_settings.master = get_audio_master()
+	_settings.music = get_audio_music()
+	_settings.sfx = get_audio_sfx()
+	var error: Error = _settings.save()
 	if error != OK:
 		push_error("Cannot save settings: " + error_string(error))
 
 func set_graphics_settings(window_mode: int, resolution: Vector2i) -> void:
-	_settings_window_mode = window_mode
+	_settings.window_mode = window_mode
 	if resolution.x > 0 and resolution.y > 0:
-		_settings_resolution = resolution
+		_settings.resolution = resolution
 	_apply_graphics_settings()
 	_save_settings()
 
 func get_graphics_window_mode() -> int:
-	return _settings_window_mode
+	return _settings.window_mode
 
 func get_graphics_resolution() -> Vector2i:
-	return _settings_resolution
+	return _settings.resolution
 
 func set_audio_levels(master: float, music: float, sfx: float) -> void:
 	_audio_call("set_audio_levels", [master, music, sfx])
@@ -621,34 +579,34 @@ func _audio_get_float(method: String, default_value: float) -> float:
 	return float(value)
 
 func set_vfx_enabled(enabled: bool) -> void:
-	_settings_vfx_enabled = enabled
+	_settings.vfx_enabled = enabled
 	_save_settings()
 
 func set_vfx_intensity(intensity: float) -> void:
-	_settings_vfx_intensity = clampf(intensity, 0.0, 1.0)
+	_settings.vfx_intensity = clampf(intensity, 0.0, 1.0)
 	_save_settings()
 
 func get_vfx_enabled() -> bool:
-	return _settings_vfx_enabled
+	return _settings.vfx_enabled
 
 func get_vfx_intensity() -> float:
-	return _settings_vfx_intensity
+	return _settings.vfx_intensity
 
 func get_vfx_count(base_count: int) -> int:
-	if not _settings_vfx_enabled:
+	if not _settings.vfx_enabled:
 		return 0
-	return int(round(float(base_count) * _settings_vfx_intensity))
+	return int(round(float(base_count) * _settings.vfx_intensity))
 
 func set_gameplay_speed_settings(ball_multiplier: float, paddle_multiplier: float) -> void:
-	_settings_ball_speed_multiplier = clampf(ball_multiplier, 0.5, 1.5)
-	_settings_paddle_speed_multiplier = clampf(paddle_multiplier, 0.5, 1.5)
+	_settings.ball_speed_multiplier = clampf(ball_multiplier, 0.5, 1.5)
+	_settings.paddle_speed_multiplier = clampf(paddle_multiplier, 0.5, 1.5)
 	_save_settings()
 	if run_instance and is_instance_valid(run_instance):
 		if run_instance.has_method("apply_gameplay_settings"):
 			run_instance.apply_gameplay_settings()
 
 func get_ball_speed_multiplier() -> float:
-	return _settings_ball_speed_multiplier
+	return _settings.ball_speed_multiplier
 
 func get_paddle_speed_multiplier() -> float:
-	return _settings_paddle_speed_multiplier
+	return _settings.paddle_speed_multiplier
