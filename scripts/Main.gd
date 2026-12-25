@@ -1298,6 +1298,8 @@ func _on_ball_lost(ball: Node) -> void:
 		_apply_volley_threat()
 
 func _on_ball_caught(ball: Node) -> void:
+	if ball is Node2D:
+		paddle.flash_contact(ball.global_position.x)
 	if not post_clear_catch_active:
 		return
 	_apply_catch_rewards(ball)
