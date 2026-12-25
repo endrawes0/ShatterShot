@@ -2,6 +2,8 @@ extends RefCounted
 class_name RunState
 
 # One instance per run. Permanent upgrades never live in shared resources.
+var difficulty: int = 0 # 0 Standard, 1 Expert
+var relics: Array[String] = []
 var max_hp: int = 150
 var hp: int = 150:
 	set(value):

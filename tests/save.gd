@@ -37,8 +37,12 @@ func _run() -> void:
 	_clean()
 	app.run_archive = archive_script.new(SAVE)
 	app.show_menu()
-	app.start_new_run(SEED)
+	app.menu_instance._open_seed_dialog()
+	_check(app.menu_instance.difficulty.is_item_disabled(1), "Expert locked before first win")
+	app.menu_instance.seed_dialog.hide()
+	app.start_new_run(SEED, 1)
 	game = app.run_instance
+	_check(game.run.difficulty == 0, "Cannot start Expert before a win")
 	_check(FileAccess.file_exists(SAVE) and FileAccess.file_exists(SAVE + ".bak"), "First checkpoint written twice")
 	_check(game.run.gold_earned == 0, "Starting funds excluded")
 	var start_id: String = game.map_manager.get_start_room_choice().id
@@ -58,6 +62,7 @@ func _run() -> void:
 	game.run.hp += 4
 	game.deck_manager.deck[0]["upgraded"] = true
 	game.ball_mod_counts["pierce"] = 2
+	game.run.relics.append("test_relic")
 	game.pending_next_encounter_bonus_balls = 3
 	game.encounter_manager.bonus_rng.randi()
 	game._reset_deck_for_next_floor()
@@ -83,6 +88,7 @@ func _run() -> void:
 	_check(game.run.hp == saved.run.hp and game.run.gold == saved.run.gold, "Restore discards mid-room changes")
 	_check(game.run_rng.state == saved.rng and game.encounter_manager.bonus_rng.state == saved.bonus_rng, "Both RNG states restored")
 	_check(game.deck_manager.deck == saved.deck and game.deck_manager.next_card_instance_id == saved.next_id, "Upgrades and instance IDs survive")
+	_check(game.run.relics == ["test_relic"], "Typed relic list persists")
 	_check(game.ball_mod_counts == saved.mods and game.pending_next_encounter_bonus_balls == 3, "Mods and reserve restored")
 	game._enter_room("combat")
 	_check(game.deck_manager.hand == expected, "Next hand matches uninterrupted play")
@@ -99,11 +105,27 @@ func _run() -> void:
 	_check(game.gameover_label.text == "VICTORY" and app.run_archive.history.front().won, "Victory report")
 	await _reload()
 	_check(not app.has_saved_run() and app.run_archive.history.size() == 1, "History survives restart without reviving run")
+	_check(app.is_expert_unlocked(), "Winning unlocks Expert after restart")
+	app.menu_instance._open_seed_dialog()
+	_check(not app.menu_instance.difficulty.is_item_disabled(1), "Expert available in new-run dialog")
+	app.menu_instance.difficulty.select(1)
+	app.menu_instance.seed_input.text = str(SEED)
+	app.menu_instance._start_game()
+	_check(app.run_instance.run.difficulty == 1 and app.run_instance.run.relics.is_empty(), "New Expert run starts clean")
+	await _reload()
+	app.resume_run()
+	game = app.run_instance
+	_check(game.run.difficulty == 1, "Resume preserves Expert")
+	game._enter_room("combat")
+	game._transition_event("planning_lose")
+	game._go_to_menu()
+	_check(app.run_archive.history.front().difficulty == 1, "Expert difficulty saved in history")
 	app.menu_instance.history_button.pressed.emit()
 	await process_frame
 	var dialog: ConfirmationDialog = app.menu_instance.get_node("RunHistory")
 	dialog.get_ok_button().pressed.emit()
 	await process_frame
+	_check(app.run_instance.run.difficulty == 1, "History replay preserves Expert")
 	_check(app.has_run() and app.run_instance.run_seed == SEED and app.run_instance.run.floor_index == 0, "Replay starts same seed from beginning")
 	app.start_practice("combat", 1, "grid")
 	await process_frame
@@ -112,14 +134,14 @@ func _run() -> void:
 	_check(app.has_saved_run() and app.run_archive.checkpoint.seed == SEED, "Practice preserves save")
 	app.show_test_lab()
 	app.end_run_to_menu()
-	_check(app.run_archive.checkpoint.seed == SEED and app.run_archive.history.size() == 1, "Test lab preserves save")
+	_check(app.run_archive.checkpoint.seed == SEED and app.run_archive.history.size() == 2, "Test lab preserves save")
 	_damage(SAVE)
 	await _reload()
 	_check(app.has_saved_run() and not app.run_archive.notice.is_empty(), "Bad checksum recovers backup")
 	app.resume_run()
 	app.end_run_to_menu()
 	await _reload()
-	_check(not app.has_saved_run() and app.run_archive.history.size() == 1, "Abandon clears save but keeps history")
+	_check(not app.has_saved_run() and app.run_archive.history.size() == 2, "Abandon clears save but keeps history")
 	_damage(SAVE)
 	_damage(SAVE + ".bak")
 	await _reload()

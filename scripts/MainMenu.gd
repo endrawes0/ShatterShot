@@ -11,6 +11,7 @@ extends Control
 @onready var quit_button: Button = $Center/VBox/Buttons/QuitButton
 @onready var seed_dialog: ConfirmationDialog = $SeedDialog
 @onready var seed_input: LineEdit = $SeedDialog/SeedDialogPanel/SeedInput
+@onready var difficulty: OptionButton = $SeedDialog/SeedDialogPanel/Difficulty
 @onready var seed_status: Label = $SeedDialog/SeedDialogPanel/SeedStatus
 @onready var practice_dialog: ConfirmationDialog = $PracticeDialog
 @onready var practice_room_type_option: OptionButton = $PracticeDialog/PracticeDialogPanel/RoomTypeRow/RoomTypeOption
@@ -41,6 +42,8 @@ func _ready() -> void:
 	quit_button.pressed.connect(App.request_quit)
 	visibility_changed.connect(_update_continue_button)
 	if seed_dialog:
+		difficulty.add_item("Standard", 0)
+		difficulty.add_item("Expert", 1)
 		seed_dialog.dialog_hide_on_ok = false
 		seed_dialog.confirmed.connect(_start_game)
 	if seed_input:
@@ -90,6 +93,10 @@ func _open_seed_dialog() -> void:
 		return
 	_set_seed_status("")
 	seed_input.text = ""
+	var unlocked: bool = App.is_expert_unlocked()
+	difficulty.set_item_text(1, "Expert" if unlocked else "Expert  /  Win a run to unlock")
+	difficulty.set_item_disabled(1, not unlocked)
+	difficulty.select(0)
 	seed_dialog.ok_button_text = "Replace saved run" if App.has_saved_run() else "Start"
 	seed_dialog.popup_centered()
 	if seed_input:
@@ -100,7 +107,7 @@ func _start_game() -> void:
 	if not bool(result.get("valid", false)):
 		return
 	_set_seed_status("")
-	App.start_new_run(int(result.get("seed", 0)))
+	App.start_new_run(int(result.get("seed", 0)), difficulty.selected)
 	if seed_dialog:
 		seed_dialog.hide()
 
@@ -138,6 +145,8 @@ func _open_history() -> void:
 	var select: OptionButton = OptionButton.new()
 	for record: Dictionary in records:
 		var result: String = "Victory" if record.won else "Defeat"
+		if record.difficulty == 1:
+			result += " (Expert)"
 		select.add_item("%s   /   %s   /   Act %d, Floor %d" % [record.date, result, record.act, record.floor])
 	layout.add_child(select)
 	var report: RunReport = RunReport.new()
@@ -179,7 +188,7 @@ func _update_continue_button() -> void:
 			end_button.text = "End Practice" if App.is_practice_run() else "End Run"
 	elif App.has_saved_run():
 		var saved: Dictionary = App.run_archive.checkpoint
-		continue_button.text = "Resume"
+		continue_button.text = "Resume Expert" if saved.run.difficulty == 1 else "Resume"
 		continue_button.tooltip_text = "Act %d, floor %d  /  %d HP  /  Seed %d\nReturn to the last map checkpoint." % [
 			saved.act + 1, saved.run.floor_index + 1, saved.run.hp, saved.seed]
 		end_button.visible = true

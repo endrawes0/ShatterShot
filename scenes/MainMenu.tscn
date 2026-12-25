@@ -108,7 +108,7 @@ text = "Quit"
 [node name="SeedDialog" type="ConfirmationDialog" parent="."]
 oversampling_override = 1.0
 title = "Start Run"
-size = Vector2i(350, 150)
+size = Vector2i(380, 210)
 borderless = true
 ok_button_text = "Start"
 
@@ -197,6 +197,10 @@ horizontal_alignment = 1
 [node name="SeedInput" type="LineEdit" parent="SeedDialog/SeedDialogPanel"]
 layout_mode = 2
 placeholder_text = "Enter a positive integer"
+
+[node name="Difficulty" type="OptionButton" parent="SeedDialog/SeedDialogPanel"]
+layout_mode = 2
+tooltip_text = "Choose the difficulty for this run."
 
 [node name="SeedStatus" type="Label" parent="SeedDialog/SeedDialogPanel"]
 layout_mode = 2

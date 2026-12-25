@@ -147,6 +147,9 @@ func _enter_run() -> void:
 	get_tree().root.add_child(run_instance)
 	_switch_to_scene(run_instance)
 
+func is_expert_unlocked() -> bool:
+	return run_archive.expert_unlocked
+
 func has_saved_run() -> bool:
 	return not run_archive.checkpoint.is_empty()
 
@@ -155,6 +158,7 @@ func resume_run() -> void:
 		return
 	_prepare_run()
 	run_instance.pending_checkpoint = run_archive.checkpoint
+	run_instance.run.difficulty = run_archive.checkpoint.run.difficulty
 	run_instance.set_pending_seed(run_archive.checkpoint.seed)
 	_enter_run()
 	if not run_instance.pending_checkpoint.is_empty():
@@ -164,8 +168,7 @@ func resume_run() -> void:
 
 func start_new_run(seed_value: int = 0, difficulty: int = 0) -> void:
 	_prepare_run()
-	if "difficulty" in run_instance.run:
-		run_instance.run.set("difficulty", difficulty)
+	run_instance.run.difficulty = 1 if difficulty == 1 and is_expert_unlocked() else 0
 	run_instance.set_pending_seed(seed_value)
 	_enter_run()
 

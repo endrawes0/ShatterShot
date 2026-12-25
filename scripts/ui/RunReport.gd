@@ -48,7 +48,7 @@ func display(record: Dictionary) -> void:
 	add_theme_constant_override("separation", 10)
 	var route: String = "Act %d   /   Floor %d   /   %d cards" % [record.act, record.floor, record.deck_size]
 	if record.difficulty != 0:
-		route += "   /   Difficulty %d" % record.difficulty
+		route += "   /   Expert"
 	add_child(_label(route, 16, PALE))
 	var grid: GridContainer = GridContainer.new()
 	grid.columns = 3
