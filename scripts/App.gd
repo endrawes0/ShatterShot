@@ -26,6 +26,13 @@ var _quitting: bool = false
 var unlock_manager: UnlockManager = null
 
 func _ready() -> void:
+	# Godot 4.5 Linux exports disconnect embedded Popup handlers twice.
+	# https://github.com/godotengine/godot/issues/89657
+	if OS.has_feature("linux") and OS.has_feature("template"):
+		if DisplayServer.get_name() == "headless":
+			get_tree().root.gui_embed_subwindows = false
+		elif DisplayServer.has_feature(DisplayServer.FEATURE_SUBWINDOWS):
+			get_tree().node_added.connect(_configure_popup)
 	add_child(_feedback)
 	_ensure_spacebar_not_ui_select()
 	_ensure_paddle_keyboard_inputs()
@@ -36,6 +43,12 @@ func _ready() -> void:
 	_connect_window_signals()
 	get_tree().auto_accept_quit = false
 	get_tree().root.close_requested.connect(request_quit)
+
+func _configure_popup(node: Node) -> void:
+	# Include automatic tooltips and OptionButton menus, keeping their
+	# ConfirmationDialog owners embedded in the game.
+	if node is Popup and not node.visible:
+		node.force_native = true
 
 func request_quit() -> void:
 	if _quitting:

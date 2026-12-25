@@ -13,7 +13,7 @@ cd "$work/game"
 check() {
   local marker="$1"
   shift
-  if ! timeout 75 "$godot" --headless "$@" >"$work/log" 2>&1 ||
+  if ! timeout 75 "${check_binary:-$godot}" --headless "$@" >"$work/log" 2>&1 ||
      grep -Eq 'ERROR:|WARNING: ObjectDB instances leaked' "$work/log" ||
      ! grep -Fq "$marker" "$work/log"; then
     cat "$work/log" >&2
@@ -24,6 +24,7 @@ check() {
 
 check '' --import
 check 'Scene validation OK' --script res://scripts/validate_scenes.gd
+check 'Popup tests OK' --fixed-fps 60 --script "$root/tests/popups.gd"
 for suite in gameplay cards encounters save journey pilot; do
   case "$suite" in
     gameplay) marker="Regression" ;;
@@ -42,4 +43,7 @@ for preset in Linux Windows macOS; do
   check '' --export-pack "$preset" "$pack"
   check 'Scene validation OK' --main-pack "$pack" --script res://scripts/validate_scenes.gd
   check 'Packed boss OK' --main-pack "$pack" --script "$root/tests/pack.gd"
+  if [[ "$preset" == Linux && -x "$root/builds/linux/ShatterShot.x86_64" ]]; then
+    check_binary="$root/builds/linux/ShatterShot.x86_64" check 'Popup tests OK' --main-pack "$pack" --fixed-fps 60 --script "$root/tests/popups.gd"
+  fi
 done
