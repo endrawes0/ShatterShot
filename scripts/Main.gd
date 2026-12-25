@@ -979,7 +979,7 @@ func _start_boss() -> void:
 	_transition_event("enter_room_boss")
 
 func _begin_encounter(is_elite: bool, is_boss: bool) -> void:
-	card_context = CardContext.new(run, combat, deck_manager)
+	card_context = CardContext.new(run, combat, deck_manager, encounter_manager.bricks)
 	_hide_all_panels()
 	_clear_active_balls()
 	post_clear_catch_active = false
@@ -1045,7 +1045,7 @@ func _end_turn() -> void:
 		return
 	_discard_hand()
 	var threat: int = encounter_manager.calculate_threat(act_threat_multiplier)
-	var incoming: int = run.apply_threat(threat)
+	var incoming: int = card_context.apply_threat(threat)
 	readout.record("%d threat   −   %d blocked   =   %d HP lost" % [threat, mini(run.block, threat), incoming])
 	info_label.text = "You take %d damage." % incoming
 	if run.hp <= 0:
@@ -1211,7 +1211,7 @@ func _confirm_forfeit_volley() -> void:
 
 func _apply_volley_threat() -> void:
 	var threat: int = encounter_manager.calculate_threat(act_threat_multiplier)
-	var incoming: int = run.apply_threat(threat)
+	var incoming: int = card_context.apply_threat(threat)
 	readout.record("%d threat   −   %d blocked   =   %d HP lost" % [threat, mini(run.block, threat), incoming])
 	if run.hp <= 0:
 		_transition_event("volley_lose")
@@ -1867,6 +1867,8 @@ func _on_bricks_root_child_entered_tree(node: Node) -> void:
 		node.connect("threat_changed", _track_brick_damage)
 	if not node.is_in_group("bounce_balls"):
 		return
+	node.magnet_target = paddle
+	node.card_context = card_context
 	var on_caught: Callable = Callable(self, "_on_ball_caught")
 	if node.has_signal("caught") and not node.caught.is_connected(on_caught):
 		node.caught.connect(on_caught)
@@ -1889,6 +1891,8 @@ func _on_brick_destroyed(brick: Node2D) -> void:
 		_spawn_wound_flyout(brick.global_position, parry_wound_active, target)
 		if target != null:
 			_apply_brick_damage_cap(target, 999)
+	if card_context != null:
+		card_context.on_brick_destroyed(brick.global_position)
 	_update_labels()
 	if encounter_manager.check_victory():
 		_end_encounter()

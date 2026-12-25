@@ -71,7 +71,14 @@ func _catalog(balance: CardData) -> void:
 			var instance_id: int = context.find_in_hand(id)
 			if upgraded:
 				_check(deck.upgrade_card(instance_id), id + " upgraded")
+			if id == "purge":
+				var brick: Node = load("res://scenes/Brick.tscn").instantiate()
+				root.add_child(brick)
+				brick.regen_on_drop = true
+				context.bricks.append(brick)
 			var result: CardResolution = _play(id)
+			if id == "purge":
+				context.bricks.front().free()
 			_check(result.error.is_empty() and context.find_in_hand(id) == -1, id + " resolves")
 
 func _upgrades() -> void:
@@ -122,8 +129,9 @@ func _retain() -> void:
 	_check(CardData.describe(catalog, deck.get_hand_instance(id)).power == 2, "Retained Charge gains power")
 	deck.begin_turn(4)
 	deck.begin_turn(4)
+	deck.begin_turn(4)
 	_play("charge")
-	_check(combat.damage_bonus == 3, "Charge caps at two bonuses")
+	_check(combat.damage_bonus == 4 and run.energy == 2, "Charge caps at four damage")
 	deck.draw_cards(1)
 	_check(not deck.get_hand_instance(id).has("charge"), "Redraw loses charge")
 	deck.begin_turn(0)
@@ -143,17 +151,19 @@ func _combos() -> void:
 	_check(run.energy == 4 and deck.deck.size() == 2, "Convert one Wound into energy")
 	_play("wound")
 	_check(run.energy == 3 and deck.deck.size() == 1 and deck.hand.is_empty(), "Wound permanently removed")
-	_deal(["purge", "wound", "wound", "shield_bash"])
-	_play("purge")
+	_deal(["guard", "shield_bash"])
+	_play("guard")
 	_play("shield_bash")
-	_check(deck.deck.size() == 2 and run.block == 5 and combat.damage_bonus == 2, "Purge feeds Shield Bash")
+	_check(run.block == 0 and combat.damage_bonus == 2, "Guard feeds Shield Bash")
 	_deal(["fortify", "capacitor"])
 	_play("fortify")
 	_play("capacitor")
-	_check(run.energy == 0 and run.block == 7, "Fortify protects immediately")
+	_check(run.energy == 0 and run.block == 12, "Fortify protects immediately")
+	context.apply_threat(5)
 	run.begin_turn()
 	context.begin_turn()
-	_check(run.block == 7 and run.energy == 5, "Next turn gains both bonuses")
+	_check(run.block == 7 and run.energy == 5, "Fortify retains only unused block")
+	context.apply_threat(0)
 	run.begin_turn()
 	context.begin_turn()
 	_check(run.block == 0 and run.energy == 3, "Next turn bonuses expire")
@@ -161,19 +171,68 @@ func _combos() -> void:
 	run.hp = 75
 	_play("last_stand")
 	_check(run.block == 12, "Last Stand at half HP")
-	_deal(["barrage", "cascade"])
-	run.energy = 4
-	_play("barrage")
-	_check(combat.extra_balls == 2 and combat.damage_bonus == 1 and _play("cascade").destroy_count == 4, "Launches amplify Cascade")
+	_deal(["fortify"])
+	_play("fortify")
+	_check(context.apply_threat(15) == 3, "Fortify passes through excess damage")
+	run.begin_turn()
+	context.begin_turn()
+	_check(run.block == 0, "No retention when block is spent")
+	_deal(["overclock", "punch", "slow"])
+	_play("overclock")
+	_play("punch")
+	_play("slow")
+	_check(combat.damage_multiplier == 2 and combat.speed_multiplier == 1.4, "Overclock combines with Slow")
+	_deal(["slow", "overclock"])
+	_play("slow")
+	_play("overclock")
+	_check(combat.speed_multiplier == 1.4, "Speed effects independent of play order")
 
 func _exhaust() -> void:
-	_deal(["overclock"])
-	_play("overclock")
+	_deal(["barrage"])
+	_play("barrage")
 	deck.draw_cards(7)
-	_check(run.energy == 5 and deck.hand.size() == 1 and context.find_in_hand("wound") != -1, "Overclock adds Wound and exhausts")
+	_check(combat.extra_balls == 2 and combat.damage_bonus == 1 and deck.hand.is_empty(), "Barrage exhausts")
 	deck.reset_piles()
 	deck.draw_cards(7)
-	_check(context.find_in_hand("overclock") != -1 and deck.hand.size() == 2, "Exhausted card returns next encounter")
+	_check(context.find_in_hand("barrage") != -1 and deck.hand.size() == 1, "Exhausted card returns next encounter")
+
+func _board(game: Node) -> void:
+	var ids: Array[String] = ["purge", "cascade"]
+	game.deck_manager.setup(ids)
+	game.deck_manager.draw_cards(2)
+	game.run.energy = 4
+	var bricks: Array[Node] = game.encounter_manager.get_bricks()
+	for index: int in bricks.size():
+		var brick: Node = bricks[index]
+		brick.regen_on_drop = index < 4
+		brick.is_cursed = false
+		brick.hp = 10
+		brick.regen_amount = 1
+	game._play_card(game.card_context.find_in_hand("purge"))
+	game.encounter_manager.regen_bricks_on_drop()
+	var regenerated: int = 0
+	for brick: Node in bricks:
+		if brick.hp == 11:
+			regenerated += 1
+	_check(regenerated == 1 and game.run.energy == 3, "Purge removes exactly three regen effects, remaining regen uncapped")
+	game._play_card(game.card_context.find_in_hand("cascade"))
+	_check(game.run.energy == 0, "Cascade costs three")
+	var neighbor: Node2D = bricks[3]
+	neighbor.position = bricks[2].position + Vector2(60, 0)
+	var previous: int = neighbor.hp
+	for index: int in 2:
+		bricks[index].apply_damage(999)
+	_check(neighbor.hp == previous, "No premature Cascade")
+	bricks[2].apply_damage(999)
+	_check(neighbor.hp == previous - 1 and game.card_context.cascade_count == 0, "Third destruction blasts neighbors")
+	# Nested deaths should count toward another blast and still clear once.
+	var remaining: Array[Node] = game.encounter_manager.get_bricks()
+	for brick: Node in remaining:
+		brick.hp = 1
+		brick.position = Vector2(400, 200)
+	for index: int in 3:
+		remaining[index].apply_damage(1)
+	_check(game.encounter_manager.check_victory() and game.post_clear_catch_active, "Cascade chain clears the room")
 
 func _scene() -> void:
 	var app: Node = root.get_node("App")
@@ -187,21 +246,45 @@ func _scene() -> void:
 	game.deck_manager.draw_cards(ids.size())
 	game._play_card(game.card_context.find_in_hand("what_doesnt_kill_us"))
 	_check(game.run.energy == 3 and game.deck_manager.hand.size() == 4, "Main rejects missing Wound")
+	game.run.energy = 5
 	for id: String in ["ricochet", "salvage", "magnet"]:
 		game._play_card(game.card_context.find_in_hand(id))
-	_check(game.paddle.half_width == game.run.base_paddle_half_width + 30 and game.combat.speed_multiplier == 0.7, "Magnet buffs paddle and slows balls")
+	_check(game.run.energy == 0, "Ricochet, Salvage and Magnet cost five together")
 	var gold: int = game.run.gold
 	var normal: CharacterBody2D = load("res://scenes/Ball.tscn").instantiate()
 	var bonus: CharacterBody2D = load("res://scenes/BounceBall.tscn").instantiate()
 	game.add_child(normal)
-	game.add_child(bonus)
+	game.bricks_root.add_child(bonus)
+	bonus.global_position = game.paddle.global_position + Vector2(-100, -100)
+	bonus.setup(Color.WHITE, Vector2(0, 250))
+	bonus._physics_process(0.016)
+	_check(bonus.velocity.x > 0 and is_equal_approx(bonus.velocity.length(), 250.0), "Nearby bonus curves toward paddle at constant speed")
+	bonus.velocity = Vector2(0, 250)
+	bonus.global_position = game.paddle.global_position + Vector2(-400, -100)
+	bonus._steer_toward(game.paddle.global_position, game.card_context.magnet_radius, 0.016)
+	_check(bonus.velocity.x == 0, "Distant bonus unaffected")
 	game._on_ball_caught(normal)
-	_check(normal.damage == 2 and normal.base_damage == 1 and game.run.gold == gold, "Ricochet changes return only")
-	game._on_ball_caught(bonus)
-	game._on_ball_caught(bonus)
-	_check(game.run.gold == gold + 8, "Salvage pays only once on bonus catches")
+	game._on_ball_caught(normal)
+	_check(normal.damage == 3 and normal.base_damage == 1 and game.run.gold == gold, "Ricochet stacks on each normal catch")
+	bonus.caught.emit(bonus)
+	_check(bonus.damage == 2 and game.run.gold == gold + 2, "Separate bonus stack and first Salvage payment")
+	bonus.caught.emit(bonus)
+	_check(game.run.gold == gold + 4 and bonus.damage == 3, "Salvage pays every bonus catch")
+	normal.free()
 	game._start_turn()
-	_check(game.card_context.return_damage == 0 and game.paddle.half_width == game.run.base_paddle_half_width, "Volley effects expire")
+	_check(bonus.damage == 1 and game.card_context.magnet_radius == 0, "Volley effects expire on surviving bonus balls")
+	var attacks: Array[String] = ["overclock", "punch"]
+	game.deck_manager.setup(attacks)
+	game.deck_manager.draw_cards(2)
+	for id: String in attacks:
+		game._play_card(game.card_context.find_in_hand(id))
+	game.combat.launch(Vector2.ZERO, 1.0, "", {})
+	var launched: Node = game.combat.active_balls.front()
+	_check(launched.damage == 4 and launched.speed == 640, "Overclock doubles final launch speed and damage")
+	game.combat.clear()
+	game._start_turn()
+	_check(game.combat.damage_multiplier == 1 and game.combat.speed_multiplier == 1, "Overclock expires")
+	_board(game)
 	app._dispose_run()
 	for player: Node in root.get_node("Audio").get_children():
 		if player is AudioStreamPlayer:

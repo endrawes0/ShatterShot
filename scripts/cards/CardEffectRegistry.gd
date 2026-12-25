@@ -40,10 +40,11 @@ static func play(context: CardContext, catalog: Dictionary, instance_id: int) ->
 			context.run.energy += power
 		"haste":
 			result.haste_turns = power
-		"slow", "magnet":
-			if result.card_id == "magnet":
-				result.widen_turns = power
-			context.combat.speed_multiplier = minf(context.combat.speed_multiplier, 0.7)
+		"slow":
+			var limit: float = 1.4 if context.overclock else 0.7
+			context.combat.speed_multiplier = minf(context.combat.speed_multiplier, limit)
+		"magnet":
+			context.magnet_radius = maxf(context.magnet_radius, float(power))
 		"what_doesnt_kill_us":
 			var wound_id: int = context.find_in_hand("wound")
 			if wound_id == -1:
@@ -56,23 +57,21 @@ static func play(context: CardContext, catalog: Dictionary, instance_id: int) ->
 		"salvage":
 			context.salvage_gold += power
 		"overclock":
-			context.run.energy += power
-			context.deck.add_card("wound")
+			if context.overclock:
+				return result.reject("Overclock is already active.")
+			context.overclock = true
+			context.combat.damage_multiplier = 2
+			context.combat.speed_multiplier *= 2.0
 		"fortify":
 			context.run.block += power
-			context.next_block += power
+			context.retain_block = true
 		"purge":
-			var removed: int = 0
-			for target: Dictionary in context.deck.hand.duplicate():
-				if target["card_id"] == "wound":
-					context.deck.remove_card_instance_from_all(int(target["id"]))
-					removed += 1
+			var removed: int = context.purge(power)
 			if removed == 0:
-				return result.reject("Requires a Wound in hand.")
-			context.run.block += removed * power
-			result.message = "Purged %d. +%d block." % [removed, removed * power]
+				return result.reject("No regenerating bricks.")
+			result.message = "Removed regeneration from %d." % removed
 		"cascade":
-			result.destroy_count = power + mini(3, context.combat.extra_balls)
+			context.cascade_damage += power
 		"shield_bash":
 			if context.run.block < 5:
 				return result.reject("Shield Bash requires 5 block.")
