@@ -181,11 +181,27 @@ func _volley_input() -> void:
 	Input.parse_input_event(release)
 	await _frames(2)
 	_check(game.state == Phase.VOLLEY and game.paddle.position.x > start_x, "Right steers the paddle during a volley")
-	_check(second.has_focus(), "Steering leaves card focus in place")
+	_check(root.gui_get_focus_owner() == null, "Steering cannot focus a card")
+	for button: Button in [first, second, game.deck_button, game.discard_button]:
+		_check(button.get_focus_mode_with_override() == Control.FOCUS_NONE, "Hand and piles excluded from volley focus")
 	var repeat_left: InputEventKey = _key(KEY_LEFT)
 	repeat_left.echo = true
 	root.push_input(repeat_left)
-	_check(second.has_focus(), "Held arrows leave card focus in place")
+	_check(root.gui_get_focus_owner() == null, "Held arrows cannot focus a card")
+	game.deck_button.pressed.emit()
+	_check(game.deck_panel.visible, "Draw remains clickable during a volley")
+	for code: Key in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN]:
+		root.push_input(_key(code))
+		var focus: Control = root.gui_get_focus_owner()
+		_check(focus == null or not game.hand_bar.is_ancestor_of(focus), "Preview arrows never select the hand behind it")
+	game._close_deck_panel()
+	game.combat.reserve = 1
+	game._on_ball_lost(game.combat.active_balls[0])
+	_check(game.deck_button.get_focus_mode_with_override() == Control.FOCUS_NONE, "Reserve wait keeps the hand locked")
+	game._forfeit_volley()
+	_check(second.has_focus(), "Returning to planning restores the saved card selection")
+	root.push_input(_key(KEY_LEFT))
+	_check(first.has_focus(), "Planning permits navigation again")
 
 func _turns() -> void:
 	await _fresh()

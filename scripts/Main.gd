@@ -121,6 +121,7 @@ var run_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var run_seed: int = 0
 var outcome_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var map_preview_active: bool = false
+var _planning_focus: Control
 var _covered_panel: Control
 var _layout_initialized: bool = false
 var treasure_reward_entries: Array[Dictionary] = []
@@ -626,7 +627,19 @@ func _transition_event(event: String, context: Dictionary = {}) -> void:
 	if not did_transition:
 		push_warning("State transition '%s' not allowed from %s." % [event, str(state)])
 
-func _on_state_changed(_prev_state: int, next_state: int, context: Dictionary) -> void:
+func _on_state_changed(previous: int, next_state: int, context: Dictionary) -> void:
+	if next_state == GameState.VOLLEY:
+		# Focus navigation can still run while a preview or another overlay
+		# handles input. Exclude both piles and all current and future cards.
+		var focused: Control = get_viewport().gui_get_focus_owner()
+		if focused != null and hand_bar.is_ancestor_of(focused):
+			_planning_focus = focused
+			focused.release_focus()
+		hand_bar.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
+	elif previous == GameState.VOLLEY:
+		hand_bar.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
+		if next_state != GameState.PLANNING:
+			_planning_focus = null
 	match next_state:
 		GameState.MAP:
 			_show_map()
@@ -652,6 +665,9 @@ func _on_state_changed(_prev_state: int, next_state: int, context: Dictionary) -
 				_begin_encounter(is_elite, is_boss)
 			else:
 				_start_turn()
+			if is_instance_valid(_planning_focus) and _planning_focus.is_visible_in_tree() and get_viewport().gui_get_focus_owner() == null:
+				_planning_focus.grab_focus()
+			_planning_focus = null
 		GameState.VOLLEY:
 			_launch_volley()
 		GameState.ENCOUNTER_COMBAT, GameState.ENCOUNTER_ELITE, GameState.ENCOUNTER_BOSS:
