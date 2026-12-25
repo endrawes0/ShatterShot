@@ -15,7 +15,7 @@ static func play(context: CardContext, catalog: Dictionary, instance_id: int) ->
 	var power: int = int(card.get("power", 0))
 	var draw_count: int = 0
 	match result.card_id:
-		"punch":
+		"punch", "charge":
 			context.combat.damage_bonus += power
 		"twin":
 			context.combat.extra_balls += power
@@ -40,7 +40,9 @@ static func play(context: CardContext, catalog: Dictionary, instance_id: int) ->
 			context.run.energy += power
 		"haste":
 			result.haste_turns = power
-		"slow":
+		"slow", "magnet":
+			if result.card_id == "magnet":
+				result.widen_turns = power
 			context.combat.speed_multiplier = minf(context.combat.speed_multiplier, 0.7)
 		"what_doesnt_kill_us":
 			var wound_id: int = context.find_in_hand("wound")
@@ -49,6 +51,43 @@ static func play(context: CardContext, catalog: Dictionary, instance_id: int) ->
 			context.deck.remove_card_instance_from_all(wound_id)
 			context.run.energy += power
 			result.message = "Wound removed. +%d energy." % power
+		"ricochet":
+			context.return_damage += power
+		"salvage":
+			context.salvage_gold += power
+		"overclock":
+			context.run.energy += power
+			context.deck.add_card("wound")
+		"fortify":
+			context.run.block += power
+			context.next_block += power
+		"purge":
+			var removed: int = 0
+			for target: Dictionary in context.deck.hand.duplicate():
+				if target["card_id"] == "wound":
+					context.deck.remove_card_instance_from_all(int(target["id"]))
+					removed += 1
+			if removed == 0:
+				return result.reject("Requires a Wound in hand.")
+			context.run.block += removed * power
+			result.message = "Purged %d. +%d block." % [removed, removed * power]
+		"cascade":
+			result.destroy_count = power + mini(3, context.combat.extra_balls)
+		"shield_bash":
+			if context.run.block < 5:
+				return result.reject("Shield Bash requires 5 block.")
+			context.run.block -= 5
+			context.combat.damage_bonus += power
+		"quickdraw":
+			context.run.block += power
+			draw_count = 1
+		"barrage":
+			context.combat.extra_balls += power
+			context.combat.damage_bonus += 1
+		"last_stand":
+			context.run.block += power * (3 if context.run.hp * 2 <= context.run.max_hp else 1)
+		"capacitor":
+			context.next_energy += power
 		"wound":
 			result.message = "Wound removed from your deck."
 		_:
