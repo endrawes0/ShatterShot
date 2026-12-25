@@ -25,8 +25,8 @@ references: ["EXPORTING.md", "export_presets.cfg"]
 
 ## Examples
 - Headless exports (update the Godot path if needed):
-  - `../Godot_v4.5.1 --headless --export-release "Windows Desktop" builds/windows/ShatterShot.exe`
-  - `../Godot_v4.5.1 --headless --export-release "Linux/X11" builds/linux/ShatterShot.x86_64`
+  - `../Godot_v4.5.1 --headless --export-release "Windows" builds/windows/ShatterShot.exe`
+  - `../Godot_v4.5.1 --headless --export-release "Linux" builds/linux/ShatterShot.x86_64`
   - `../Godot_v4.5.1 --headless --export-release "macOS" builds/mac/ShatterShot.app`
 - Zip artifacts:
   - `zip -r builds/ShatterShot-windows.zip builds/windows`

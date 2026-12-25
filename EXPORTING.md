@@ -9,14 +9,17 @@
 From the repo root (update the Godot path if needed):
 
 ```bash
-../Godot_v4.5.1 --headless --export-release "Windows Desktop" builds/windows/ShatterShot.exe
-../Godot_v4.5.1 --headless --export-release "Linux/X11" builds/linux/ShatterShot.x86_64
+mkdir -p builds/{windows,linux,mac}
+../Godot_v4.5.1 --headless --export-release "Windows" builds/windows/ShatterShot.exe
+../Godot_v4.5.1 --headless --export-release "Linux" builds/linux/ShatterShot.x86_64
 ../Godot_v4.5.1 --headless --export-release "macOS" builds/mac/ShatterShot.app
 ```
 
 Notes:
 - `builds/` is ignored by git.
 - The macOS bundle identifier comes from `export_presets.cfg`.
+
+Run `./start.sh --release --windowed` to play the last Linux export. Re-export after editing source files. Run `tests/run.sh` to validate the remapped scenes and Act 3 encounter data in each desktop pack without installing templates.
 
 ## Zip Artifacts
 ```bash

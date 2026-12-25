@@ -20,8 +20,9 @@ Prereqs:
 
 Build commands (from repo root, update the Godot path if needed):
 ```bash
-../Godot_v4.5.1 --headless --export-release "Windows Desktop" builds/windows/ShatterShot.exe
-../Godot_v4.5.1 --headless --export-release "Linux/X11" builds/linux/ShatterShot.x86_64
+mkdir -p builds/{windows,linux,mac}
+../Godot_v4.5.1 --headless --export-release "Windows" builds/windows/ShatterShot.exe
+../Godot_v4.5.1 --headless --export-release "Linux" builds/linux/ShatterShot.x86_64
 ../Godot_v4.5.1 --headless --export-release "macOS" builds/mac/ShatterShot.app
 ```
 

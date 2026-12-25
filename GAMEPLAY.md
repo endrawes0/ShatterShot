@@ -26,7 +26,7 @@ The reward/shop pool is `card_pool` in `data/balance/cards.tres` (Wound is exclu
 | `bomb` | Bomb | 2 | Offense | Destroy up to 3 random bricks. |
 | `moab` | MOAB | 3 | Offense | Destroy up to 10 random bricks. |
 | `parry` | Parry | 1 | Defense | Block wounds this volley. |
-| `riposte` | Riposte | 2 | Offense | Discard a Parry card. Destroy a brick when Parry is used. |
+| `riposte` | Riposte | 2 | Offense | Discard a Parry. Block Wounds this turn and strike a random brick for each one blocked. |
 | `rally` | Rally | 0 | Utility | Draw 2 cards. |
 | `focus` | Focus | 0 | Utility | +1 energy this turn. |
 | `haste` | Haste | 1 | Utility | Paddle moves faster for 2 turns. |
@@ -56,11 +56,11 @@ Buff costs and values are configured in `shop_data` in `data/balance/basic.tres`
 - Wider Paddle: `60g` (+10 width).
 - Paddle Speed: `60g` (+10%).
 - Reserve Ball: `100g` (+1 per volley), capped at +1 total.
-- Shop Discount: `50g` (-10% prices), up to 5 purchases.
+- Shop Discount: `50g` (-10% prices), up to 5 purchases per run.
 - Shop Scribe: `70g` (+1 card on shop entry), capped by shop max card offers (default `7`).
 
 ## Shop Actions (Defaults)
 - Card price: `40g`
-- Remove a card: `30g`
+- Remove a card: `30g` on confirmation. Canceling is free.
 - Reroll cards: base `20g`, scales by `1.8^rerolls`
 
