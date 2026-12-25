@@ -1,0 +1,141 @@
+extends SceneTree
+
+const SAVE: String = "user://test-runs.dat"
+const SEED: int = 9007199254741027
+const Phase = StateManager.GameState
+
+var app: Node
+var game: Node
+var archive_script: Script
+var checks: int = 0
+var failures: int = 0
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+func _check(ok: bool, description: String) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		push_error(description)
+
+func _clean() -> void:
+	for suffix: String in ["", ".tmp", ".bak"]:
+		if FileAccess.file_exists(SAVE + suffix):
+			DirAccess.remove_absolute(SAVE + suffix)
+
+func _reload() -> void:
+	app._dispose_run()
+	await process_frame
+	app.run_archive = archive_script.new(SAVE)
+	app.show_menu()
+	await process_frame
+
+func _run() -> void:
+	app = root.get_node("App")
+	archive_script = app.run_archive.get_script()
+	_clean()
+	app.run_archive = archive_script.new(SAVE)
+	app.show_menu()
+	app.start_new_run(SEED)
+	game = app.run_instance
+	_check(FileAccess.file_exists(SAVE) and FileAccess.file_exists(SAVE + ".bak"), "First checkpoint written twice")
+	_check(game.run.gold_earned == 0, "Starting funds excluded")
+	var start_id: String = game.map_manager.get_start_room_choice().id
+	game.map_manager.advance_to_room(start_id)
+	game._enter_room("combat")
+	await process_frame
+	var brick: Node = game.encounter_manager.get_bricks().front()
+	brick.apply_damage(1)
+	_check(game.run.damage_dealt == 1, "Counts actual HP lost by bricks")
+	game._on_ball_caught(game.paddle)
+	game.deck_manager.add_card_to_hand_with_instance_id("guard", true)
+	game._play_card(game.deck_manager.hand.back().id)
+	_check(game.run.cards_played == 1 and game.run.catches == 1, "Successful play and catch")
+	game.run.gold += 35
+	game.run.gold -= 10
+	game.run.hp -= 17
+	game.run.hp += 4
+	game.deck_manager.deck[0]["upgraded"] = true
+	game.ball_mod_counts["pierce"] = 2
+	game.pending_next_encounter_bonus_balls = 3
+	game.encounter_manager.bonus_rng.randi()
+	game._reset_deck_for_next_floor()
+	game._transition_event("volley_win")
+	_check(app.run_archive.checkpoint.run.floor_index == 0, "Unfinished reward keeps previous map checkpoint")
+	game._go_to_map()
+	var saved: Dictionary = app.run_archive.checkpoint.duplicate(true)
+	_check(saved.run.gold_earned == 35 and saved.run.damage_taken == 17, "Spending and healing do not erase totals")
+	_check(saved.route == [start_id], "Room boundary saved")
+	game.run.gold = 0
+	game._enter_room("combat")
+	var expected: Array = game.deck_manager.hand.duplicate(true)
+	await _reload()
+	_check(not app.has_run() and app.has_saved_run() and app.menu_instance.continue_button.text == "Resume", "Resume visible on disk reload")
+	app.menu_instance.continue_button.pressed.emit()
+	game = app.run_instance
+	_check(game != null, "Resume starts game")
+	if game == null:
+		quit(1)
+		return
+	_check(game.state == Phase.MAP and game.run_seed == SEED, "Resume preserves full 64-bit seed")
+	_check(game.map_manager.current_room_id == start_id and game.map_manager.discovered_rooms.has(start_id), "Route restored")
+	_check(game.run.hp == saved.run.hp and game.run.gold == saved.run.gold, "Restore discards mid-room changes")
+	_check(game.run_rng.state == saved.rng and game.encounter_manager.bonus_rng.state == saved.bonus_rng, "Both RNG states restored")
+	_check(game.deck_manager.deck == saved.deck and game.deck_manager.next_card_instance_id == saved.next_id, "Upgrades and instance IDs survive")
+	_check(game.ball_mod_counts == saved.mods and game.pending_next_encounter_bonus_balls == 3, "Mods and reserve restored")
+	game._enter_room("combat")
+	_check(game.deck_manager.hand == expected, "Next hand matches uninterrupted play")
+	game._transition_event("planning_lose")
+	await process_frame
+	_check(not app.has_saved_run() and app.run_archive.history.size() == 1, "Defeat closes save exactly once")
+	_check(game.gameover_panel.has_node("Report") and game.gameover_label.text == "DEFEAT", "Defeat report")
+	game._end_encounter()
+	_check(app.run_archive.history.is_empty() and app.has_saved_run(), "Late clear rolls back defeat")
+	game._go_to_map()
+	game._enter_room("combat")
+	game._transition_event("victory")
+	await process_frame
+	_check(game.gameover_label.text == "VICTORY" and app.run_archive.history.front().won, "Victory report")
+	await _reload()
+	_check(not app.has_saved_run() and app.run_archive.history.size() == 1, "History survives restart without reviving run")
+	app.menu_instance.history_button.pressed.emit()
+	await process_frame
+	var dialog: ConfirmationDialog = app.menu_instance.get_node("RunHistory")
+	dialog.get_ok_button().pressed.emit()
+	await process_frame
+	_check(app.has_run() and app.run_instance.run_seed == SEED and app.run_instance.run.floor_index == 0, "Replay starts same seed from beginning")
+	app.start_practice("combat", 1, "grid")
+	await process_frame
+	await process_frame
+	app.end_run_to_menu()
+	_check(app.has_saved_run() and app.run_archive.checkpoint.seed == SEED, "Practice preserves save")
+	app.show_test_lab()
+	app.end_run_to_menu()
+	_check(app.run_archive.checkpoint.seed == SEED and app.run_archive.history.size() == 1, "Test lab preserves save")
+	_damage(SAVE)
+	await _reload()
+	_check(app.has_saved_run() and not app.run_archive.notice.is_empty(), "Bad checksum recovers backup")
+	app.resume_run()
+	app.end_run_to_menu()
+	await _reload()
+	_check(not app.has_saved_run() and app.run_archive.history.size() == 1, "Abandon clears save but keeps history")
+	_damage(SAVE)
+	_damage(SAVE + ".bak")
+	await _reload()
+	_check(not app.has_saved_run() and not app.run_archive.notice.is_empty(), "Corrupt copies safely rejected")
+	_clean()
+	for player: Node in root.get_node("Audio").get_children():
+		if player is AudioStreamPlayer:
+			player.stop()
+	await process_frame
+	OS.delay_msec(250)
+	await process_frame
+	if failures == 0:
+		print("Save tests OK (%d checks)" % checks)
+	quit(0 if failures == 0 else 1)
+
+func _damage(path: String) -> void:
+	var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
+	file.store_string("truncated")
+	file.close()

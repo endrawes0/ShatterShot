@@ -113,6 +113,8 @@ const CATCH_PARTICLE_SPEED_Y: Vector2 = Vector2(-260.0, 60.0)
 
 var brick_scene: PackedScene = preload("res://scenes/Brick.tscn")
 var floor_plan_generator_config: Resource
+var pending_checkpoint: Dictionary = {}
+var _before_defeat: Dictionary = {}
 var pending_seed: int = 0
 var has_pending_seed_override: bool = false
 var run_rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -655,11 +657,19 @@ func _initialize_run() -> void:
 	deck_manager.setup(starting_deck)
 	_update_labels()
 
+func can_archive() -> bool:
+	return self == App.run_instance and not practice_mode and not test_lab_entry
+
 func _start_run() -> void:
 	run.gold = 60
+	run.gold_earned = 0
 	_generate_floor_plan_if_needed()
 	_initialize_run()
 	map_manager.reset_run()
+	if not pending_checkpoint.is_empty():
+		if not RunSnapshot.restore(self, pending_checkpoint):
+			return
+		pending_checkpoint = {}
 	if act_manager:
 		act_manager.refresh_limits(max_combat_floors)
 	_apply_act_limits()
@@ -669,12 +679,16 @@ func _restart_run_same_seed() -> void:
 	if practice_mode:
 		App.start_practice(_practice_room_type, _practice_act_index, _practice_layout_id, _practice_floor_index)
 	else:
-		App.start_new_run(run_seed)
+		App.start_new_run(run_seed, RunSnapshot.difficulty(run))
 
 func _show_map() -> void:
 	if act_transition_manager != null and act_transition_manager.has_pending():
 		if act_transition_manager.maybe_start_sequence():
 			return
+	if can_archive():
+		var first_room: bool = run.floor_index == 0 and map_manager.current_room_id.is_empty()
+		if not App.run_archive.save_room(self, first_room):
+			_show_toast(App.run_archive.notice, Color.ORANGE, 3.0)
 	App.stop_shop_music()
 	var rest_active: bool = App.is_rest_music_active()
 	if not rest_active:
@@ -1082,11 +1096,14 @@ func _on_ball_lost(ball: Node) -> void:
 		_apply_volley_threat()
 
 func _on_ball_caught(ball: Node) -> void:
+	run.catches += 1
 	if ball is Node2D:
 		paddle.flash_contact(ball.global_position.x)
 	if not post_clear_catch_active:
 		return
 	_apply_catch_rewards(ball)
+	if state == GameState.MAP and map_panel.visible and can_archive() and act_transition_manager.current_step() == ActTransitionManager.Step.NONE:
+		App.run_archive.save_room(self)
 
 func _apply_catch_rewards(ball: Node) -> void:
 	if ball == null:
@@ -1219,6 +1236,9 @@ func _end_encounter() -> void:
 	var win_event: String = "volley_win"
 	if state == GameState.GAME_OVER:
 		win_event = "resurrect"
+		if can_archive() and not _before_defeat.is_empty():
+			App.run_archive.revive(_before_defeat)
+			_before_defeat = {}
 		info_label.text = ""
 		_apply_victory_revive()
 	_reset_deck_for_next_floor()
@@ -1559,7 +1579,7 @@ func _show_game_over() -> void:
 	_update_labels()
 	_hide_all_panels()
 	gameover_panel.visible = true
-	gameover_label.text = "Game Over"
+	_show_run_report(false)
 	info_label.text = "Your run has ended."
 	_show_outcome_overlay(false)
 	_update_volley_prompt_visibility()
@@ -1693,10 +1713,19 @@ func _show_victory() -> void:
 	_update_labels()
 	_hide_all_panels()
 	gameover_panel.visible = true
-	gameover_label.text = "Victory! You beat Shatter Shot! Thank you for playing."
+	_show_run_report(true)
 	info_label.text = ""
 	_show_outcome_overlay(true)
 	_update_volley_prompt_visibility()
+
+func _show_run_report(victory: bool) -> void:
+	var record: Dictionary = RunSnapshot.summary(self, victory)
+	if can_archive():
+		if not victory:
+			_before_defeat = App.run_archive.checkpoint
+		if not App.run_archive.finish(record):
+			_show_toast(App.run_archive.notice, Color.ORANGE, 3.0)
+	RunReport.present(self, record)
 
 func _hide_outcome_overlays() -> void:
 	if victory_overlay:
@@ -1826,11 +1855,16 @@ func _clear_active_balls() -> void:
 func _on_bricks_root_child_entered_tree(node: Node) -> void:
 	if node == null:
 		return
+	if node.has_signal("threat_changed"):
+		node.connect("threat_changed", _track_brick_damage)
 	if not node.is_in_group("bounce_balls"):
 		return
 	var on_caught: Callable = Callable(self, "_on_ball_caught")
 	if node.has_signal("caught") and not node.caught.is_connected(on_caught):
 		node.caught.connect(on_caught)
+
+func _track_brick_damage(delta: int) -> void:
+	run.damage_dealt += maxi(0, -delta)
 
 func _on_brick_destroyed(brick: Node2D) -> void:
 	# Resolve gameplay synchronously. A flyout can outlive the room it came from.
@@ -1881,6 +1915,7 @@ func _play_card(instance_id: int) -> void:
 	_apply_card_resolution(result)
 	if is_queued_for_deletion():
 		return
+	run.cards_played += 1
 	if unlock_manager != null:
 		var newly_unlocked: Array[String] = unlock_manager.record_card_played(card_id)
 		if not newly_unlocked.is_empty():

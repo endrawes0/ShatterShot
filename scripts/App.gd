@@ -17,6 +17,7 @@ const NEUTRAL_BUTTON_HOVER: Color = Color("1c4855")
 const NEUTRAL_BUTTON_PRESSED: Color = Color("0a222b")
 const UnlockManagerScript = preload("res://scripts/managers/UnlockManager.gd")
 
+var run_archive: RunArchive = RunArchive.new()
 var menu_instance: Node = null
 var run_instance: Node = null
 var help_instance: Node = null
@@ -146,8 +147,25 @@ func _enter_run() -> void:
 	get_tree().root.add_child(run_instance)
 	_switch_to_scene(run_instance)
 
-func start_new_run(seed_value: int = 0) -> void:
+func has_saved_run() -> bool:
+	return not run_archive.checkpoint.is_empty()
+
+func resume_run() -> void:
+	if has_run() or not has_saved_run():
+		return
 	_prepare_run()
+	run_instance.pending_checkpoint = run_archive.checkpoint
+	run_instance.set_pending_seed(run_archive.checkpoint.seed)
+	_enter_run()
+	if not run_instance.pending_checkpoint.is_empty():
+		_dispose_run()
+		run_archive.notice = "Saved route or deck is incompatible with this build."
+		show_menu()
+
+func start_new_run(seed_value: int = 0, difficulty: int = 0) -> void:
+	_prepare_run()
+	if "difficulty" in run_instance.run:
+		run_instance.run.set("difficulty", difficulty)
 	run_instance.set_pending_seed(seed_value)
 	_enter_run()
 
@@ -157,6 +175,8 @@ func start_practice(room_type: String, act_index: int, layout_id: String, floor_
 	_enter_run()
 
 func end_run_to_menu() -> void:
+	if has_run() and run_instance.can_archive() and has_saved_run():
+		run_archive.abandon()
 	_menu_music_restart_after_run = false
 	stop_combat_music()
 	stop_shop_music()
