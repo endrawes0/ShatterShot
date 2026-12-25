@@ -25,6 +25,8 @@ var _settings_audio_sfx: float = 1.0
 static var _bounce_stream: AudioStreamWAV = null
 static var _boss_drop_stream: AudioStreamWAV = null
 
+var impacts: ImpactAudio = ImpactAudio.new()
+
 func _ready() -> void:
 	# Godot 4.5 polls PulseAudio for changes to "Default" while holding the mixer lock.
 	# Pin WSLg's sole output so a stalled server can't block gameplay or shutdown.
@@ -33,6 +35,7 @@ func _ready() -> void:
 		if devices.size() == 2 and devices[0] == "Default":
 			AudioServer.output_device = devices[1]
 	_ensure_audio_buses()
+	add_child(impacts)
 	_load_music_config()
 
 func set_audio_levels(master: float, music: float, sfx: float) -> void:

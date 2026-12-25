@@ -29,12 +29,12 @@ class_name BalanceData
 	"paddle_width_bonus": 10.0,
 	"paddle_speed_price": 60,
 	"paddle_speed_bonus_percent": 10.0,
-	"reserve_ball_price": 100,
+	"reserve_ball_price": 85,
 	"reserve_ball_bonus": 1,
 	"discount_price": 50,
 	"discount_percent": 10.0,
 	"discount_max": 5,
-	"entry_card_price": 70,
+	"entry_card_price": 45,
 	"entry_card_count": 1
 }
 

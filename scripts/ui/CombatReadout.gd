@@ -35,6 +35,7 @@ func setup(owner_game: GameRun) -> void:
 	visible = false
 	set_process(false)
 	game.bricks_root.child_entered_tree.connect(_watch_brick)
+	game.combat.child_entered_tree.connect(_watch_ball)
 	game.state_manager.state_changed.connect(_phase_changed)
 
 func _phase_changed(_old: int, _new: int, _context: Dictionary) -> void:
@@ -42,7 +43,18 @@ func _phase_changed(_old: int, _new: int, _context: Dictionary) -> void:
 	_source_id = -1
 	refresh()
 
+func _watch_ball(node: Node) -> void:
+	if node is Ball:
+		node.pierced.connect(_pierce)
+
+func _pierce(at: Vector2, direction: Vector2, carry: int) -> void:
+	if not visible or not App.get_vfx_enabled():
+		return
+	popup("Pierce  %d left" % carry if carry else "Shield pierced", at - Vector2(0, 22), CYAN)
+	_floats.back()["direction"] = direction
+
 func _watch_brick(brick: Node) -> void:
+	_watch_ball(brick)
 	if brick.has_signal("threat_changed"):
 		# The first setup establishes HP. Attach only after setup to skip spawn numbers.
 		_listen.call_deferred(weakref(brick))
@@ -201,6 +213,9 @@ func _draw() -> void:
 					color = Color.WHITE
 				elif _stats[i] == 0:
 					color = MINT
+			6:
+				if game.state == Phase.VOLLEY:
+					caption = "LAUNCH DMG"
 			7:
 				if game.state == Phase.VOLLEY:
 					caption = "RESERVE"
@@ -229,6 +244,13 @@ func _draw() -> void:
 	for event: Dictionary in _floats:
 		var tint: Color = event.tint
 		tint.a = minf(1, event.life * 3.5)
+		if event.has("direction"):
+			var t: float = (LIFETIME - event.life) * 4
+			if t < 1.0:
+				var axis: Vector2 = event.direction
+				var center: Vector2 = event.at + axis * (t * 34)
+				draw_arc(center, 5 + t * 17, 0, TAU, 24, Color(CYAN, 1 - t), 2, true)
+				draw_line(center - axis * 18, center + axis * 22, Color(Color.WHITE, 1 - t), 3, true)
 		var pos: Vector2 = event.at - Vector2(70, 4 + (LIFETIME - event.life) * 38)
 		pos.x = clampf(pos.x, 0, width - 140)
 		pos.y = maxf(80.0, pos.y)

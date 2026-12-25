@@ -1122,6 +1122,8 @@ func _on_ball_lost(ball: Node) -> void:
 func _on_ball_caught(ball: Node) -> void:
 	run.catches += 1
 	journey.on_catch(ball)
+	if ball.is_in_group("bounce_balls"):
+		Audio.impacts.play("catch")
 	if ball is Node2D:
 		paddle.flash_contact(ball.global_position.x)
 	if ball is Ball and card_context != null:

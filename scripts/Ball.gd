@@ -9,6 +9,7 @@ const MiracleMod = preload("res://scripts/ball_mods/MiracleMod.gd")
 signal lost(ball: Node)
 signal mod_consumed(mod_id: String)
 signal caught(ball: Node)
+signal pierced(at: Vector2, direction: Vector2, carry: int)
 
 @export var speed: float = 320.0
 
@@ -151,6 +152,19 @@ func _hit_brick(brick: PhysicsBody2D, hit: KinematicCollision2D) -> void:
 		_blocked_contacts += 1
 	if effect != null:
 		effect.on_after_overkill(self, brick, hit, remaining, context)
+	if remaining > 0 or context.get("used_spikes", false):
+		pierced.emit(hit.get_position(), velocity.normalized(), remaining)
+		Audio.impacts.play("pierce")
+	elif brick.hp == prior_hp:
+		Audio.impacts.play("shield")
+	elif brick.is_cursed:
+		Audio.impacts.play("curse")
+	elif brick.regen_on_drop:
+		Audio.impacts.play("regen")
+	elif brick.special == brick.Special.EXPLOSIVE:
+		Audio.impacts.play("blast")
+	elif brick.special != brick.Special.NONE:
+		Audio.impacts.play("link")
 	if remaining > 0:
 		damage = remaining
 	else:
