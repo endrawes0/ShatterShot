@@ -181,7 +181,7 @@ func _snapshot() -> Dictionary:
 	var phase: String = StateManager.GameState.keys()[game.state]
 	var state: Dictionary = {
 		"phase": phase, "seed": game.run_seed, "floor": game.run.floor_index,
-		"hp": game.run.hp, "max_hp": game.run.max_hp, "gold": game.run.gold,
+		"hp": game.run.hp, "max_hp": game.run.max_hp, "gold": game.run.gold, "relics": game.run.relics,
 		"message": game.info_label.text, "actions": actions
 	}
 	if game.journey._veil.visible:
@@ -243,6 +243,8 @@ func _combat() -> Dictionary:
 			flags.append("curse")
 		if brick.regen_on_drop:
 			flags.append("regen")
+		if brick.special != brick.Special.NONE:
+			flags.append(String(brick.Special.keys()[brick.special]).to_lower())
 		if brick.core_locked:
 			flags.append("locked")
 		if not flags.is_empty():
@@ -250,6 +252,7 @@ func _combat() -> Dictionary:
 		bricks.append(row)
 	return {
 		"energy": game.run.energy, "block": game.run.block, "pattern": game.current_pattern,
+		"threat_on_drop": game.encounter_manager.threat_after_drop(game.act_threat_multiplier),
 		"threat": game.encounter_manager.calculate_threat(game.act_threat_multiplier),
 		"draw": game.deck_manager.draw_pile.size(), "discard": game.deck_manager.discard_pile.size(),
 		"launches_left": paddle.reserve_count, "mod": game.active_ball_mod,

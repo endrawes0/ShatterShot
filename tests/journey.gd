@@ -24,6 +24,11 @@ func _fresh(room: String) -> void:
 
 func _run() -> void:
 	app = root.get_node("App")
+	app.show_menu()
+	app.show_help()
+	var help: String = app.help_instance.get_node("Panel/HelpText").get_parsed_text()
+	_check("Ricochet" in help and "Shield Bash" in help and "{catalog}" not in help, "Help reads the current card catalog")
+	app.close_help()
 	await _workshop()
 	await _choices()
 	await _feedback()

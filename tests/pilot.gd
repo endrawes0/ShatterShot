@@ -2,7 +2,11 @@ extends SceneTree
 
 # Run from a clean user directory at --fixed-fps 60. Optional -- --extended --seed=N.
 const Stage = StateManager.GameState
-const PRIORITY: Array[String] = ["focus", "rally", "punch", "twin", "widen", "guard", "wound"]
+const PRIORITY: Array[String] = [
+	"focus", "rally", "what_doesnt_kill_us", "quickdraw", "ricochet", "barrage", "charge", "bomb",
+	"punch", "widen", "purge", "fortify", "last_stand", "guard", "twin", "wound"
+]
+const PICKS: Array[String] = ["ricochet", "barrage", "charge", "focus", "bomb", "quickdraw", "fortify", "purge", "last_stand"]
 const QUICK_TICKS: int = 5400
 const EXTENDED_TICKS: int = 36000
 
@@ -56,7 +60,7 @@ func _run() -> void:
 
 func _route(run_seed: int) -> void:
 	stats = {"seed": run_seed, "frames": 0, "cards": 0, "launches": 0, "hits": 0, "damage": 0,
-		"catches": 0, "drops": 0, "rooms": 0, "clears": 0, "bosses": 0, "elites": 0,
+		"catches": 0, "bonus": 0, "bought": 0, "drafted": 0, "drops": 0, "rooms": 0, "clears": 0, "bosses": 0, "elites": 0,
 		"hp_lost": 0, "travel": 0.0, "peak_balls": 0, "peak_threat": 0}
 	app.start_new_run(run_seed)
 	game = app.run_instance
@@ -129,6 +133,8 @@ func _entered(config: EncounterConfig) -> void:
 func _watch_brick(brick: Node) -> void:
 	# Include guards that enter mid-volley. Count negative HP changes only,
 	# including collateral damage, never the planning effects or drop regen.
+	if brick.is_in_group("bounce_balls"):
+		brick.caught.connect(func(_ball: Node) -> void: stats.bonus += 1)
 	if brick.is_in_group("bricks"):
 		brick.threat_changed.connect(_damage)
 
@@ -169,10 +175,16 @@ func _decide() -> void:
 			return
 	match game.state:
 		Stage.MAP:
+			var choices: Array = ["Shop", "Rest", "Treasure", "Event"] if game.run.gold >= 60 else ["Rest", "Treasure", "Event"]
+			for label: String in choices:
+				for button: Button in game.map_buttons.get_children():
+					if not button.is_queued_for_deletion() and button.text == label:
+						button.pressed.emit()
+						return
 			_first(game.map_buttons)
 		Stage.PLANNING:
 			for id: String in PRIORITY:
-				if not game.card_data.has(id) or game.card_data[id].cost > game.run.energy:
+				if not game.card_data.has(id):
 					continue
 				for button: Button in game.hand_container.get_children():
 					if button.disabled or button.get_meta("card_id", "") != id:
@@ -185,10 +197,28 @@ func _decide() -> void:
 						return
 			_launch()
 		Stage.REWARD:
+			for id: String in PICKS:
+				for card: Button in game.reward_buttons.get_children():
+					if not card.is_queued_for_deletion() and card.get_meta("card_id", "") == id:
+						card.pressed.emit()
+						stats.drafted += 1
+						return
 			game.reward_skip_button.pressed.emit()
 		Stage.TREASURE:
 			game.treasure_continue_button.pressed.emit()
 		Stage.SHOP:
+			var shop: Node = game.shop_manager
+			var prices: Dictionary = {"Surge": shop.energy_buff_price, "Upgrade starting": shop.upgrade_price, "Vitality": shop.vitality_price}
+			for label: String in prices:
+				if game.run.gold < prices[label]:
+					continue
+				for button: Button in game.shop_buffs_buttons.get_children():
+					if not button.disabled and not button.is_queued_for_deletion() and button.text.begins_with(label):
+						var before: int = game.run.gold
+						button.pressed.emit()
+						_require(before - game.run.gold == prices[label], "Shop charged wrong price")
+						stats.bought += 1
+						return
 			game.shop_leave_button.pressed.emit()
 		Stage.REST:
 			var journey: Variant = game.get("journey")
@@ -218,6 +248,17 @@ func _steer() -> void:
 		if eta >= 0.0 and eta < soonest:
 			soonest = eta
 			target = ball
+	# Chase a reachable rectangular bonus if there is time to get back.
+	for bonus: Node in get_nodes_in_group("bounce_balls"):
+		if bonus.is_queued_for_deletion() or bonus.velocity.y <= 0:
+			continue
+		var eta: float = (paddle.position.y - 16 - bonus.position.y) / bonus.velocity.y
+		if eta <= 0 or eta + 0.6 >= soonest:
+			continue
+		var intercept: float = bonus.position.x + eta * bonus.velocity.x
+		if absf(intercept - paddle.position.x) < paddle.speed * eta + paddle.half_width:
+			target = bonus
+			soonest = eta
 	if target == null:
 		aim_ball = null
 		return

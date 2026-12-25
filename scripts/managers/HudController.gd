@@ -157,7 +157,6 @@ func refresh_hand(cards: Array, disabled: bool, on_pressed: Callable) -> void:
 		if button == null:
 			button = create_card_button(card.card_id)
 			button.set_meta("instance_id", id)
-			button.set_meta("card_id", card.card_id)
 			button.pressed.connect(on_pressed.bind(id))
 			hand_container.add_child(button)
 			button.mouse_entered.connect(_preview.bind(button, true))
@@ -220,7 +219,8 @@ func populate_card_container(container: Container, cards: Array, on_pressed: Cal
 		target_container.add_child(button)
 
 func create_card_button(card_id: String) -> Button:
-	var button := Button.new()
+	var button: Button = Button.new()
+	button.set_meta("card_id", card_id)
 	button.text = ""
 	button.tooltip_text = _card_tooltip(card_id)
 	button.clip_text = false
