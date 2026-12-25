@@ -5,17 +5,13 @@ signal toast_request_completed(token: int)
 const GameState = StateManager.GameState
 
 const CARD_TYPE_COLORS: Dictionary = {
-	"offense": Color(1.0, 0.32, 0.02),
-	"defense": Color(0.05, 0.5, 1.0),
-	"utility": Color(0.98, 0.94, 0.08),
-	"curse": Color(0.2, 0.2, 0.2)
+	"offense": Color("ff914d"),
+	"defense": Color("5dbeff"),
+	"utility": Color("5de6c2"),
+	"curse": Color("ee5771")
 }
 const ROW_PALETTE: Array[Color] = [
-	Color(0.86, 0.32, 0.26),
-	Color(0.95, 0.60, 0.20),
-	Color(0.95, 0.85, 0.25),
-	Color(0.45, 0.78, 0.36),
-	Color(0.26, 0.62, 0.96)
+	Color("ff8044"), Color("ffbc59"), Color("62e4ca"), Color("25bdcb"), Color("5b9def")
 ]
 
 const CARD_BUTTON_SIZE: Vector2 = Vector2(110, 154)
@@ -315,7 +311,7 @@ func _ready() -> void:
 			"deck_panel": deck_panel,
 			"gameover_panel": gameover_panel,
 			"hand_container": hand_container
-		}, card_data, CARD_TYPE_COLORS, CARD_BUTTON_SIZE, card_emoji_font)
+		}, card_data, CARD_TYPE_COLORS, CARD_BUTTON_SIZE)
 		unlock_manager = App.get_unlock_manager()
 		if unlock_manager != null:
 			unlock_manager.call(
@@ -375,6 +371,7 @@ func _ready() -> void:
 		)
 	_set_test_lab_enabled(test_lab_enabled)
 	_apply_hud_theme()
+	map_graph.room_selected.connect(_on_map_room_selected)
 	if bricks_root != null:
 		bricks_root.child_entered_tree.connect(_on_bricks_root_child_entered_tree)
 	App.bind_button_feedback(self)
@@ -676,8 +673,12 @@ func _layout_hand_container() -> void:
 	hand_container.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	hand_container.position = Vector2(left_edge, 8.0)
 	hand_container.size = Vector2(hand_width, hand_bar.size.y - 16.0)
-	if hand_container is BoxContainer:
-		(hand_container as BoxContainer).alignment = BoxContainer.ALIGNMENT_CENTER
+	hand_container.alignment = BoxContainer.ALIGNMENT_CENTER
+	var count: int = deck_manager.hand.size() if deck_manager else 0
+	var gap: int = 8
+	if count > 1:
+		gap = mini(gap, floori((hand_width - count * CARD_BUTTON_SIZE.x) / (count - 1)))
+	hand_container.add_theme_constant_override("separation", gap)
 
 func _set_hud_tooltips() -> void:
 	energy_label.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -728,6 +729,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			#early return for ENTER - regardless of context
 			#avoids ui_accept mapping trigger
 			return
+	if map_preview_active or deck_panel.visible:
+		return
 	if state == GameState.PLANNING and event.is_action_pressed("ui_accept"):
 		_transition_event("launch_volley")
 		get_viewport().set_input_as_handled()
@@ -978,6 +981,8 @@ func _build_map_buttons() -> Array[Dictionary]:
 		var selected_room_type := room_type
 		var selected_room_id := room_id
 		var button := Button.new()
+		button.set_meta("room_id", selected_room_id)
+		button.custom_minimum_size.x = 140
 		button.text = map_manager.room_label(selected_room_type)
 		button.focus_mode = Control.FOCUS_ALL
 		button.pressed.connect(func() -> void:
@@ -987,6 +992,14 @@ func _build_map_buttons() -> Array[Dictionary]:
 		App.bind_button_feedback(button)
 		map_buttons.add_child(button)
 	return choices
+
+func _on_map_room_selected(room_id: String) -> void:
+	if state != GameState.MAP or map_preview_active:
+		return
+	for button: Button in map_buttons.get_children():
+		if not button.is_queued_for_deletion() and button.get_meta("room_id", "") == room_id:
+			button.pressed.emit()
+			return
 
 func _focus_map_buttons() -> void:
 	if map_buttons == null:
@@ -2254,6 +2267,7 @@ func _refresh_hand() -> void:
 	if unlock_manager != null:
 		locked = bool(unlock_manager.call("is_hand_interaction_locked"))
 	hud_controller.refresh_hand(deck_manager.hand, locked or state != GameState.PLANNING, Callable(self, "_play_card"))
+	_layout_hand_container()
 
 func _play_card(instance_id: int) -> void:
 	if unlock_manager != null and (bool(unlock_manager.call("is_hand_interaction_locked")) or bool(unlock_manager.call("is_unlock_sequence_active"))):
@@ -2527,10 +2541,8 @@ func _refresh_mod_buttons() -> void:
 		if int(ball_mod_counts.get(mod_id, 0)) > 0:
 			has_buffs = true
 			break
+	mods_panel.visible = has_buffs
 	if not has_buffs:
-		var label := Label.new()
-		label.text = "No buffs yet."
-		mods_buttons.add_child(label)
 		return
 	for mod_id in ball_mod_order:
 		var count: int = int(ball_mod_counts.get(mod_id, 0))
@@ -2589,7 +2601,7 @@ func _show_single_panel(panel: Control) -> void:
 func _update_volley_prompt_visibility() -> void:
 	if volley_prompt_label == null:
 		return
-	var should_show := state == GameState.PLANNING
+	var should_show: bool = state == GameState.PLANNING and not map_preview_active
 	if should_show:
 		if not volley_prompt_pulsing:
 			_start_volley_prompt_pulse()
@@ -2603,11 +2615,11 @@ func _start_volley_prompt_pulse() -> void:
 	if volley_prompt_tween and volley_prompt_tween.is_running():
 		volley_prompt_tween.kill()
 	volley_prompt_label.visible = true
-	volley_prompt_label.modulate = Color(1, 1, 1, 0)
+	volley_prompt_label.modulate = Color(1, 1, 1, 0.72)
 	volley_prompt_tween = create_tween()
 	volley_prompt_tween.set_loops()
 	volley_prompt_tween.tween_property(volley_prompt_label, "modulate:a", 1.0, 0.9).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	volley_prompt_tween.tween_property(volley_prompt_label, "modulate:a", 0.0, 0.9).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	volley_prompt_tween.tween_property(volley_prompt_label, "modulate:a", 0.72, 0.9).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	volley_prompt_pulsing = true
 
 func _stop_volley_prompt_pulse() -> void:

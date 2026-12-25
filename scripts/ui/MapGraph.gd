@@ -1,5 +1,9 @@
 extends Control
 
+signal room_selected(room_id: String)
+
+const ICON_FONT: Font = preload("res://assets/fonts/NotoColorEmoji.ttf")
+
 const TYPE_COLORS: Dictionary = {
 	"combat": Color(0.74, 0.28, 0.28),
 	"elite": Color(0.86, 0.52, 0.12),
@@ -59,6 +63,7 @@ func set_plan(plan: Dictionary, choices: Array[Dictionary]) -> void:
 	queue_redraw()
 
 func _draw() -> void:
+	node_positions.clear()
 	if rooms.is_empty() or fallback_active:
 		_draw_placeholder()
 		return
@@ -77,9 +82,16 @@ func _draw() -> void:
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
-		_update_tooltip(event.position)
+		var hovered: String = _room_at(event.position)
+		tooltip_text = TYPE_NAMES.get(_room_type_for_id(hovered), "") if hovered != "" else ""
+		mouse_default_cursor_shape = CURSOR_POINTING_HAND if hovered in choice_ids else CURSOR_ARROW
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		var selected: String = _room_at(event.position)
+		if selected in choice_ids:
+			accept_event()
+			room_selected.emit(selected)
 
-func _update_tooltip(mouse_pos: Vector2) -> void:
+func _room_at(mouse_pos: Vector2) -> String:
 	var radius := _node_radius()
 	var hover_room_id := ""
 	var closest_dist := radius
@@ -89,12 +101,7 @@ func _update_tooltip(mouse_pos: Vector2) -> void:
 		if dist <= closest_dist:
 			closest_dist = dist
 			hover_room_id = String(room_id)
-	if hover_room_id == "":
-		tooltip_text = ""
-		return
-	var room_type := _room_type_for_id(hover_room_id)
-	var room_type_name := String(TYPE_NAMES.get(room_type, "Unknown"))
-	tooltip_text = "%s" % room_type_name
+	return hover_room_id
 
 func _room_type_for_id(room_id: String) -> String:
 	for room in rooms:
@@ -164,7 +171,7 @@ func _layout_positions(depths: Dictionary, source_rooms: Array[Dictionary]) -> D
 			depth_groups[depth] = []
 		depth_groups[depth].append(room_id)
 	var control_size: Vector2 = get_size()
-	var margin: float = 6.0
+	var margin: float = 25.0
 	var usable_height: float = max(1.0, control_size.y - margin * 2.0)
 	var depth_count: int = max(1, max_depth + 1)
 	var row_spacing: float = 0.0
@@ -195,7 +202,7 @@ func _layout_positions(depths: Dictionary, source_rooms: Array[Dictionary]) -> D
 	return positions
 
 func _draw_edges(room_index: Dictionary, positions: Dictionary) -> void:
-	var base_color: Color = Color(0.55, 0.55, 0.6)
+	var base_color: Color = Color("29505e")
 	var edges: Array[Dictionary] = visible_edges
 	if edges.is_empty() and not has_visibility_data:
 		for room_id in room_index.keys():
@@ -207,8 +214,8 @@ func _draw_edges(room_index: Dictionary, positions: Dictionary) -> void:
 				var to_pos: Vector2 = positions[next_room_id]
 				var edge_color: Color = base_color
 				if room_id == current_room_id and next_room_id in choice_ids:
-					edge_color = Color(0.9, 0.9, 0.95)
-				draw_line(from_pos, to_pos, edge_color, 2.0)
+					edge_color = Color("ffb05a")
+				draw_line(from_pos, to_pos, edge_color, 2.0, true)
 		return
 	for edge in edges:
 		var from_id := String(edge.get("from", ""))
@@ -219,8 +226,8 @@ func _draw_edges(room_index: Dictionary, positions: Dictionary) -> void:
 		var to_pos: Vector2 = positions[to_id]
 		var edge_color: Color = base_color
 		if from_id == current_room_id and to_id in choice_ids:
-			edge_color = Color(0.9, 0.9, 0.95)
-		draw_line(from_pos, to_pos, edge_color, 2.0)
+			edge_color = Color("ffb05a")
+		draw_line(from_pos, to_pos, edge_color, 2.0, true)
 
 func _draw_nodes(room_index: Dictionary, positions: Dictionary) -> void:
 	var font: Font = get_theme_default_font()
@@ -230,7 +237,8 @@ func _draw_nodes(room_index: Dictionary, positions: Dictionary) -> void:
 		var room_type := String(room.get("type", "combat"))
 		var pos: Vector2 = positions[room_id]
 		var color: Color = TYPE_COLORS.get(room_type, Color(0.8, 0.8, 0.8))
-		draw_circle(pos, radius, color)
+		draw_circle(pos, radius + 1.0, color, true, -1.0, true)
+		draw_circle(pos, radius - 1.0, Color("07161e"), true, -1.0, true)
 		if room_id == start_room_id:
 			draw_arc(pos, radius + 2.0, 0.0, TAU, 48, Color(1, 1, 1), 2.0)
 		if room_id == current_room_id:
@@ -240,17 +248,14 @@ func _draw_nodes(room_index: Dictionary, positions: Dictionary) -> void:
 		var label: String = String(TYPE_LABELS.get(room_type, "?"))
 		if room_type == "boss":
 			label = _boss_label()
-		var font_size: int = 18
-		if room_type in ["elite", "rest", "shop", "boss"]:
-			font_size = int(round(float(font_size) * 1.3))
-		var text_size: Vector2 = font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
-		var ascent: float = font.get_ascent(font_size)
-		var descent: float = font.get_descent(font_size)
-		var text_pos: Vector2 = Vector2(
-			pos.x - text_size.x * 0.5,
-			pos.y + (ascent - descent) * 0.5
-		)
-		draw_string(font, text_pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(0.1, 0.1, 0.1))
+		var icon_font: Font = ICON_FONT if ICON_FONT.has_char(label.unicode_at(0)) else font
+		var icon_size: int = int(radius * 1.12)
+		var baseline: float = (icon_font.get_ascent(icon_size) - icon_font.get_descent(icon_size)) * 0.5
+		draw_string(icon_font, pos + Vector2(-radius, baseline), label, HORIZONTAL_ALIGNMENT_CENTER, radius * 2, icon_size)
+		var caption: String = TYPE_NAMES.get(room_type, "Unknown")
+		var caption_pos: Vector2 = pos + Vector2(-38, radius + 18)
+		draw_string_outline(font, caption_pos, caption, HORIZONTAL_ALIGNMENT_CENTER, 76, 12, 5, Color("051018"))
+		draw_string(font, caption_pos, caption, HORIZONTAL_ALIGNMENT_CENTER, 76, 12, Color("d6ebee"))
 
 func _node_radius() -> float:
 	var control_size: Vector2 = get_size()

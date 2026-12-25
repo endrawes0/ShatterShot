@@ -12,9 +12,9 @@ const UI_PARTICLE_IGNORE_GROUP: String = "ui_particles_ignore"
 const UI_PARTICLE_COUNT: int = 8
 const UI_PARTICLE_SPEED_X: Vector2 = Vector2(-120.0, 120.0)
 const UI_PARTICLE_SPEED_Y: Vector2 = Vector2(-220.0, -80.0)
-const NEUTRAL_BUTTON_NORMAL: Color = Color(0.14, 0.14, 0.16)
-const NEUTRAL_BUTTON_HOVER: Color = Color(0.18, 0.18, 0.22)
-const NEUTRAL_BUTTON_PRESSED: Color = Color(0.12, 0.12, 0.14)
+const NEUTRAL_BUTTON_NORMAL: Color = Color("112d37")
+const NEUTRAL_BUTTON_HOVER: Color = Color("1c4855")
+const NEUTRAL_BUTTON_PRESSED: Color = Color("0a222b")
 const UnlockManagerScript = preload("res://scripts/managers/UnlockManager.gd")
 
 var menu_instance: Node = null
@@ -432,6 +432,7 @@ func apply_neutral_button_style_no_hover(button: BaseButton) -> void:
 func _make_button_box(color: Color) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = color
+	box.set_corner_radius_all(4)
 	box.content_margin_left = 10
 	box.content_margin_top = 6
 	box.content_margin_right = 10

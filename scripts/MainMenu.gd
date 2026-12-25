@@ -24,14 +24,6 @@ var _practice_layout_id: String = "grid"
 var _practice_floor_index: int = 1
 var _layout_button_group: ButtonGroup = null
 var _pattern_registry: PatternRegistry = PatternRegistry.new()
-var _menu_palette: Array[Color] = [
-	Color(0.86, 0.32, 0.26),
-	Color(0.95, 0.60, 0.20),
-	Color(0.95, 0.85, 0.25),
-	Color(0.45, 0.78, 0.36),
-	Color(0.26, 0.62, 0.96),
-	Color(0.72, 0.46, 0.86)
-]
 
 func _ready() -> void:
 	App.menu_instance = self
@@ -53,8 +45,8 @@ func _ready() -> void:
 	_layout_button_group = ButtonGroup.new()
 	_setup_practice_dialog()
 	_lock_test_lab()
-	_apply_menu_palette()
 	_update_continue_button()
+	start_button.grab_focus()
 	App.bind_button_feedback(self)
 
 func _input(event: InputEvent) -> void:
@@ -387,44 +379,22 @@ func _set_seed_status(message: String) -> void:
 	seed_status.text = message
 
 func _apply_menu_palette() -> void:
-	var buttons := _menu_buttons()
-	var palette_size := _menu_palette.size()
-	for i in range(buttons.size()):
-		var button := buttons[i]
-		if button == null:
-			continue
-		var color := _menu_palette[i % palette_size]
-		var hover := color.darkened(0.12)
-		var pressed := color.darkened(0.22)
-		button.add_theme_stylebox_override("normal", _make_button_box(color))
-		button.add_theme_stylebox_override("hover", _make_button_box(hover))
-		button.add_theme_stylebox_override("pressed", _make_button_box(pressed))
-
-func _menu_buttons() -> Array[Button]:
-	var buttons: Array[Button] = []
-	if start_button:
-		buttons.append(start_button)
-	if continue_button:
-		buttons.append(continue_button)
-	if end_button and end_button.visible:
-		buttons.append(end_button)
-	if help_button:
-		buttons.append(help_button)
-	if settings_button:
-		buttons.append(settings_button)
-	if test_button and test_button.visible:
-		buttons.append(test_button)
-	if quit_button:
-		buttons.append(quit_button)
-	return buttons
+	for button: Button in [start_button, continue_button, end_button, help_button, settings_button, test_button, quit_button]:
+		var primary: bool = button == start_button
+		var fill: Color = Color("ffad46") if primary else Color("081e28ef")
+		var ink: Color = Color("08151b") if primary else Color("ecfaff")
+		button.custom_minimum_size.y = 46 if primary else 40
+		button.add_theme_font_size_override("font_size", 18 if primary else 16)
+		for key: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			button.add_theme_color_override(key, ink)
+		button.add_theme_stylebox_override("normal", _make_button_box(fill))
+		button.add_theme_stylebox_override("hover", _make_button_box(fill.lightened(0.16)))
+		button.add_theme_stylebox_override("pressed", _make_button_box(fill.darkened(0.12)))
 
 func _make_button_box(color: Color) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
+	var box: StyleBoxFlat = StyleBoxFlat.new()
 	box.bg_color = color
-	box.content_margin_left = 10
-	box.content_margin_top = 6
-	box.content_margin_right = 10
-	box.content_margin_bottom = 6
-	box.shadow_color = Color.WHITE
-	box.shadow_size = 2
+	box.set_corner_radius_all(4)
+	box.set_border_width_all(1)
+	box.border_color = color.lightened(0.24)
 	return box

@@ -27,7 +27,7 @@ var mod_effects: Dictionary = {}
 var active_mod_effect: BallModEffect = null
 
 const EXPLOSION_RADIUS: float = 80.0
-const DEFAULT_MOD_COLOR: Color = Color(0.95, 0.95, 1, 1)
+const DEFAULT_MOD_COLOR: Color = Color("ff9d38")
 const GHOST_SPACING: float = 10.0
 const GHOST_LIFETIME: float = 0.22
 const GHOST_ALPHA: float = 0.45
@@ -153,7 +153,11 @@ func _draw() -> void:
 	if rect == null:
 		return
 	var radius: float = rect.size.x * 0.5
-	draw_circle(Vector2.ZERO, radius, rect.color)
+	if App.get_vfx_enabled():
+		draw_circle(Vector2.ZERO, radius * 1.8, Color(rect.color, 0.14))
+	draw_circle(Vector2.ZERO, radius, rect.color, true, -1.0, true)
+	draw_circle(Vector2.ZERO, radius * 0.66, rect.color.lightened(0.5))
+	draw_circle(Vector2(-2, -2), radius * 0.35, Color.WHITE)
 
 func _update_ghosts() -> void:
 	if not App.get_vfx_enabled():

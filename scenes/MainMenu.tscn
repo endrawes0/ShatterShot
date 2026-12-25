@@ -1,7 +1,12 @@
-[gd_scene load_steps=3 format=3 uid="uid://5dhdft0ohhet"]
+[gd_scene load_steps=4 format=3 uid="uid://5dhdft0ohhet"]
 
 [ext_resource type="Script" uid="uid://dqfdq6li4w8rt" path="res://scripts/MainMenu.gd" id="1"]
-[ext_resource type="Texture2D" uid="uid://dmp34l8axflyt" path="res://assets/ShatterShot-Logo.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/Refinery.png" id="2"]
+
+[sub_resource type="FontVariation" id="Title"]
+variation_embolden = 1.2
+variation_transform = Transform2D(1, 0.14, 0, 1, 0, 0)
+spacing_glyph = -3
 
 [node name="MainMenu" type="Control"]
 layout_mode = 3
@@ -12,40 +17,48 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1")
 
-[node name="Backdrop" type="ColorRect" parent="."]
-layout_mode = 0
+[node name="Backdrop" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-color = Color(0.10980392, 0.10980392, 0.12941177, 1)
+texture = ExtResource("2")
+expand_mode = 1
+stretch_mode = 6
+mouse_filter = 2
 
 [node name="Center" type="CenterContainer" parent="."]
-layout_mode = 0
-anchor_right = 1.0
+layout_mode = 1
+anchor_right = 0.52
 anchor_bottom = 1.0
 
 [node name="VBox" type="VBoxContainer" parent="Center"]
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 14
 
-[node name="Logo" type="TextureRect" parent="Center/VBox"]
-custom_minimum_size = Vector2(600, 200)
+[node name="Logo" type="VBoxContainer" parent="Center/VBox"]
 layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 3
-texture = ExtResource("2")
-expand_mode = 1
-stretch_mode = 5
+theme_override_constants/separation = -32
 
-[node name="Subtitle" type="Label" parent="Center/VBox"]
+[node name="Shatter" type="Label" parent="Center/VBox/Logo"]
 layout_mode = 2
-text = "Roguelike deckbuilder + paddle combat"
-horizontal_alignment = 1
+theme_override_fonts/font = SubResource("Title")
+theme_override_font_sizes/font_size = 76
+theme_override_colors/font_color = Color(0.87, 0.99, 1, 1)
+text = "SHATTER"
+
+[node name="Shot" type="Label" parent="Center/VBox/Logo"]
+layout_mode = 2
+theme_override_fonts/font = SubResource("Title")
+theme_override_font_sizes/font_size = 100
+theme_override_colors/font_color = Color(1, 0.65, 0.24, 1)
+text = "SHOT"
 
 [node name="Buttons" type="VBoxContainer" parent="Center/VBox"]
-custom_minimum_size = Vector2(260, 0)
+custom_minimum_size = Vector2(300, 0)
 layout_mode = 2
-size_flags_horizontal = 4
-theme_override_constants/separation = 10
+size_flags_horizontal = 0
+theme_override_constants/separation = 9
 
 [node name="StartButton" type="Button" parent="Center/VBox/Buttons"]
 layout_mode = 2
@@ -67,7 +80,7 @@ text = "End Run"
 
 [node name="HelpButton" type="Button" parent="Center/VBox/Buttons"]
 layout_mode = 2
-text = "How To Play"
+text = "How to Play"
 
 [node name="SettingsButton" type="Button" parent="Center/VBox/Buttons"]
 layout_mode = 2

@@ -14,7 +14,7 @@ var reserve_count: int = 0
 var _ghost_last_pos: Vector2 = Vector2.ZERO
 const RESERVE_SIZE: float = 6.0
 const RESERVE_GAP: float = 3.0
-const RESERVE_COLOR: Color = Color(0.05, 0.05, 0.05, 1)
+const RESERVE_COLOR: Color = Color("ffbf56")
 const PADDLE_COLOR: Color = Color(0.9, 0.9, 0.9, 1)
 const COLLIDER_SEGMENTS: int = 256
 const GHOST_SPACING: float = 12.0
@@ -50,17 +50,13 @@ func _draw() -> void:
 
 func _draw_paddle() -> void:
 	var size: Vector2 = rect.size if rect else Vector2(half_width * 2.0, 16.0)
-	var color: Color = rect.color if rect else PADDLE_COLOR
 	var half_size: Vector2 = size * 0.5
-	var points := PackedVector2Array()
-	for i in range(256):
-		var angle: float = TAU * float(i) / 256.0
-		points.append(Vector2(cos(angle) * half_size.x, sin(angle) * half_size.y))
-	var backing_points := PackedVector2Array()
-	for point in points:
-		backing_points.append(point * 1.01)
-	draw_colored_polygon(backing_points, Color(0.65, 0.65, 0.68, 1.0))
-	draw_colored_polygon(points, color)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, half_size.y / half_size.x))
+	draw_circle(Vector2.ZERO, half_size.x, Color("83faff"), true, -1.0, true)
+	draw_circle(Vector2(0.0, half_size.x * 0.12), half_size.x * 0.87, Color("148da0"), true, -1.0, true)
+	draw_set_transform(Vector2.ZERO)
+	draw_line(Vector2(-half_width * 0.75, 0), Vector2(half_width * 0.75, 0), Color("052839"), 9.0)
+	draw_line(Vector2(-half_width * 0.44, -7), Vector2(half_width * 0.44, -7), Color.WHITE, 2.0)
 
 func _draw_reserve() -> void:
 	var count: int = reserve_count
