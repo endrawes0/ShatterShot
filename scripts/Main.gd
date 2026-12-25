@@ -1,4 +1,5 @@
 extends Node2D
+class_name GameRun
 
 const GameState = StateManager.GameState
 
@@ -138,7 +139,7 @@ var hud_controller: HudController
 var reward_manager: RewardManager
 var shop_manager: ShopManager
 var act_transition_manager: ActTransitionManager
-var balance_data: Resource
+var balance_data: BalanceData
 var card_effect_registry: CardEffectRegistry
 
 var _map_label_override_act_index: int = -1
@@ -151,31 +152,6 @@ var ball_mod_data: Dictionary = {}
 var ball_mod_order: Array[String] = []
 var ball_mod_colors: Dictionary = {}
 var reward_card_count: int = 3
-var shop_card_price: int = 0
-var shop_max_cards: int = 0
-var shop_max_hand_size: int = 0
-var shop_remove_price: int = 0
-var shop_upgrade_price: int = 0
-var shop_upgrade_hand_bonus: int = 0
-var shop_vitality_price: int = 0
-var shop_vitality_max_hp_bonus: int = 0
-var shop_vitality_heal: int = 0
-var shop_reroll_base_price: int = 0
-var shop_reroll_multiplier: float = 1.0
-var shop_energy_price: int = 0
-var shop_energy_bonus: int = 0
-var shop_paddle_width_price: int = 0
-var shop_paddle_width_bonus: float = 0.0
-var shop_paddle_speed_price: int = 0
-var shop_paddle_speed_bonus_percent: float = 0.0
-var shop_reserve_ball_price: int = 0
-var shop_reserve_ball_bonus: int = 0
-var shop_discount_price: int = 0
-var shop_discount_percent: float = 0.0
-var shop_discount_max: int = 0
-var shop_entry_card_price: int = 0
-var shop_entry_card_count: int = 0
-
 var state: int:
 	get: return state_manager.current_state()
 
@@ -214,7 +190,7 @@ var deck_return_info: String = ""
 var volley_prompt_tween: Tween = null
 var volley_prompt_pulsing: bool = false
 
-var active_act_config: Resource
+var active_act_config: ActConfig
 var post_clear_catch_active: bool = false
 var pending_next_encounter_bonus_balls: int = 0
 
@@ -314,36 +290,10 @@ func _ready() -> void:
 		reward_manager.configure({"reward_count": reward_card_count})
 		shop_manager = ShopManager.new()
 		add_child(shop_manager)
-		shop_manager.setup(hud_controller, shop_cards_buttons, shop_buffs_buttons, shop_ball_mods_buttons)
-		_configure_shop_manager()
+		shop_manager.setup(self)
 		act_transition_manager = ACT_TRANSITION_MANAGER_SCRIPT.new()
 		add_child(act_transition_manager)
-		act_transition_manager.setup(
-			self,
-			run_rng,
-			{
-				"hud": hud,
-				"treasure_panel": treasure_panel,
-				"treasure_label": treasure_label,
-				"treasure_rewards": treasure_rewards,
-				"treasure_continue_button": treasure_continue_button,
-				"map_panel": map_panel,
-				"map_graph": map_graph,
-				"map_label": map_label,
-				"shop_leave_button": shop_leave_button,
-				"shop_label": shop_label,
-				"shop_info_label": shop_info_label
-			},
-			{
-				"update_labels": Callable(self, "_update_labels"),
-				"hide_all_panels": Callable(self, "_hide_all_panels"),
-				"show_treasure_panel": Callable(self, "_show_treasure_panel"),
-				"show_single_panel": Callable(self, "_show_single_panel"),
-				"transition_event": Callable(self, "_transition_event"),
-				"update_volley_prompt_visibility": Callable(self, "_update_volley_prompt_visibility"),
-				"clear_map_buttons": Callable(self, "_clear_map_buttons")
-			}
-		)
+		act_transition_manager.setup(self)
 	_set_test_lab_enabled(test_lab_enabled, test_lab_entry)
 	_apply_hud_theme()
 	map_graph.room_selected.connect(_on_map_room_selected)
@@ -500,7 +450,7 @@ func _to_string_array(source) -> Array[String]:
 		result.append(String(element))
 	return result
 
-func _apply_balance_data(data: Resource) -> void:
+func _apply_balance_data(data: BalanceData) -> void:
 	if data.card_config != null:
 		card_data = data.card_config.card_data
 		card_pool = _to_string_array(data.card_config.card_pool)
@@ -519,31 +469,6 @@ func _apply_balance_data(data: Resource) -> void:
 		if mod.has("color"):
 			ball_mod_colors[mod_id] = mod["color"]
 	reward_card_count = data.reward_card_count
-	var shop: Dictionary = data.shop_data
-	shop_card_price = int(shop.get("card_price", 0))
-	shop_max_cards = int(shop.get("max_cards", 0))
-	shop_max_hand_size = int(shop.get("max_hand_size", 0))
-	shop_remove_price = int(shop.get("remove_price", 0))
-	shop_upgrade_price = int(shop.get("upgrade_price", 0))
-	shop_upgrade_hand_bonus = int(shop.get("upgrade_hand_bonus", 0))
-	shop_vitality_price = int(shop.get("vitality_price", 0))
-	shop_vitality_max_hp_bonus = int(shop.get("vitality_max_hp_bonus", 0))
-	shop_vitality_heal = int(shop.get("vitality_heal", 0))
-	shop_reroll_base_price = int(shop.get("reroll_base_price", 0))
-	shop_reroll_multiplier = float(shop.get("reroll_multiplier", 1.0))
-	shop_energy_price = int(shop.get("energy_price", 0))
-	shop_energy_bonus = int(shop.get("energy_bonus", 0))
-	shop_paddle_width_price = int(shop.get("paddle_width_price", 0))
-	shop_paddle_width_bonus = float(shop.get("paddle_width_bonus", 0.0))
-	shop_paddle_speed_price = int(shop.get("paddle_speed_price", 0))
-	shop_paddle_speed_bonus_percent = float(shop.get("paddle_speed_bonus_percent", 0.0))
-	shop_reserve_ball_price = int(shop.get("reserve_ball_price", 0))
-	shop_reserve_ball_bonus = int(shop.get("reserve_ball_bonus", 0))
-	shop_discount_price = int(shop.get("discount_price", 0))
-	shop_discount_percent = float(shop.get("discount_percent", 0.0))
-	shop_discount_max = int(shop.get("discount_max", 0))
-	shop_entry_card_price = int(shop.get("entry_card_price", 0))
-	shop_entry_card_count = int(shop.get("entry_card_count", 0))
 
 func _fit_to_viewport() -> void:
 	var size: Vector2 = App.get_layout_size()
@@ -713,24 +638,13 @@ func _on_state_changed(_prev_state: int, next_state: int, context: Dictionary) -
 				_start_turn()
 		GameState.VOLLEY:
 			_launch_volley()
-		GameState.ENCOUNTER_COMBAT:
-			var encounter_context: Dictionary = context.duplicate()
-			encounter_context["encounter_start"] = true
-			encounter_context["is_elite"] = false
-			encounter_context["is_boss"] = false
-			state_manager.transition_event("start_encounter", encounter_context)
-		GameState.ENCOUNTER_ELITE:
-			var elite_context: Dictionary = context.duplicate()
-			elite_context["encounter_start"] = true
-			elite_context["is_elite"] = true
-			elite_context["is_boss"] = false
-			state_manager.transition_event("start_encounter", elite_context)
-		GameState.ENCOUNTER_BOSS:
-			var boss_context: Dictionary = context.duplicate()
-			boss_context["encounter_start"] = true
-			boss_context["is_elite"] = false
-			boss_context["is_boss"] = true
-			state_manager.transition_event("start_encounter", boss_context)
+		GameState.ENCOUNTER_COMBAT, GameState.ENCOUNTER_ELITE, GameState.ENCOUNTER_BOSS:
+			_transition_event("start_encounter", {
+				"encounter_start": true,
+				"is_elite": next_state == GameState.ENCOUNTER_ELITE,
+				"is_boss": next_state == GameState.ENCOUNTER_BOSS
+			})
+
 func _initialize_run() -> void:
 	_reset_run_rng()
 	deck_manager.set_rng(run_rng)
@@ -1051,8 +965,6 @@ func _begin_encounter(is_elite: bool, is_boss: bool) -> void:
 	post_clear_catch_active = false
 	if not _is_persist_enabled():
 		active_ball_mod = ""
-		_apply_ball_mod_to_active_balls()
-		_refresh_mod_buttons()
 	current_is_elite = is_elite
 	encounter_has_launched = false
 	App.stop_rest_music()
@@ -1452,7 +1364,6 @@ func _show_shop() -> void:
 	info_label.text = ""
 	if shop_manager:
 		shop_manager.reset_offers(Callable(self, "_pick_random_card"))
-		_configure_shop_manager()
 	_apply_shop_entry_bonus()
 	_build_shop_buttons()
 	_focus_shop_buttons()
@@ -1473,7 +1384,6 @@ func _add_shop_entry_offers(amount: int, label_prefix: String) -> void:
 	var added_cards := shop_manager.add_card_offers(Callable(self, "_pick_random_card"), amount)
 	if added_cards.is_empty():
 		return
-	_build_shop_buttons()
 	var added_names: Array[String] = []
 	for card_id in added_cards:
 		if card_data.has(card_id):
@@ -1482,12 +1392,7 @@ func _add_shop_entry_offers(amount: int, label_prefix: String) -> void:
 			added_names.append(card_id)
 	if added_names.is_empty():
 		return
-	var names_text := ""
-	for i in range(added_names.size()):
-		if i > 0:
-			names_text += ", "
-		names_text += added_names[i]
-	info_label.text = "%s: added %s." % [label_prefix, names_text]
+	info_label.text = "%s: added %s." % [label_prefix, ", ".join(added_names)]
 
 func _apply_hud_theme() -> void:
 	if hud == null:
@@ -1515,9 +1420,6 @@ func _apply_hud_button_exclusions() -> void:
 	if mods_persist_checkbox:
 		mods_persist_checkbox.add_to_group(App.UI_PARTICLE_IGNORE_GROUP)
 
-func _show_treasure() -> void:
-	_show_treasure_panel()
-
 func _build_shop_buttons() -> void:
 	if shop_manager == null:
 		return
@@ -1540,73 +1442,6 @@ func _reroll_shop_cards() -> void:
 	_build_shop_card_buttons()
 	_update_labels()
 
-func _shop_callbacks() -> Dictionary:
-	return {
-		"can_afford": Callable(self, "_can_afford"),
-		"spend_gold": Callable(self, "_spend_gold"),
-		"add_card": Callable(self, "_add_card_to_deck"),
-		"update_labels": Callable(self, "_update_labels"),
-		"set_info": Callable(self, "_set_info_text"),
-		"show_remove_card_panel": Callable(self, "_show_remove_card_panel"),
-		"get_deck_size": Callable(self, "_get_deck_size"),
-		"reroll": Callable(self, "_reroll_shop_cards"),
-		"upgrade_hand": Callable(self, "_upgrade_starting_hand"),
-		"get_starting_hand_size": Callable(self, "_get_starting_hand_size"),
-		"apply_vitality": Callable(self, "_apply_vitality"),
-		"apply_max_energy": Callable(self, "_apply_max_energy_buff"),
-		"get_max_energy_bonus": Callable(self, "_get_max_energy_bonus"),
-		"apply_paddle_width": Callable(self, "_apply_paddle_width_buff"),
-		"apply_paddle_speed": Callable(self, "_apply_paddle_speed_buff"),
-		"apply_reserve_ball": Callable(self, "_apply_reserve_ball_buff"),
-		"get_reserve_ball_bonus": Callable(self, "_get_reserve_ball_bonus"),
-		"apply_shop_discount": Callable(self, "_apply_shop_discount"),
-		"apply_shop_entry_cards": Callable(self, "_apply_shop_entry_cards"),
-		"refresh_shop_buttons": Callable(self, "_build_shop_buttons"),
-		"refresh_mod_buttons": Callable(self, "_refresh_mod_buttons")
-	}
-
-func _get_discounted_shop_price(price: int) -> int:
-	if price <= 0:
-		return price
-	return max(1, int(round(float(price) * run.shop_discount_multiplier)))
-
-func _configure_shop_manager() -> void:
-	if shop_manager == null:
-		return
-	var shop_config: Dictionary = {
-		"card_data": card_data,
-		"card_price": _get_discounted_shop_price(shop_card_price),
-		"max_card_offers": shop_max_cards,
-		"remove_price": _get_discounted_shop_price(shop_remove_price),
-		"upgrade_hand_bonus": shop_upgrade_hand_bonus,
-		"upgrade_price": _get_discounted_shop_price(shop_upgrade_price),
-		"max_hand_size": shop_max_hand_size,
-		"vitality_max_hp_bonus": shop_vitality_max_hp_bonus,
-		"vitality_heal": shop_vitality_heal,
-		"vitality_price": _get_discounted_shop_price(shop_vitality_price),
-		"energy_buff_price": _get_discounted_shop_price(shop_energy_price),
-		"energy_buff_bonus": shop_energy_bonus,
-		"paddle_width_price": _get_discounted_shop_price(shop_paddle_width_price),
-		"paddle_width_bonus": shop_paddle_width_bonus,
-		"paddle_speed_price": _get_discounted_shop_price(shop_paddle_speed_price),
-		"paddle_speed_bonus_percent": shop_paddle_speed_bonus_percent,
-		"reserve_ball_price": _get_discounted_shop_price(shop_reserve_ball_price),
-		"reserve_ball_bonus": shop_reserve_ball_bonus,
-		"shop_discount_price": shop_discount_price,
-		"shop_discount_percent": shop_discount_percent,
-		"shop_discount_max": shop_discount_max,
-		"shop_entry_card_price": _get_discounted_shop_price(shop_entry_card_price),
-		"shop_entry_card_count": shop_entry_card_count,
-		"reroll_base_price": shop_reroll_base_price,
-		"reroll_multiplier": shop_reroll_multiplier,
-		"ball_mod_data": ball_mod_data,
-		"ball_mod_order": ball_mod_order,
-		"ball_mod_counts": ball_mod_counts,
-		"ball_mod_colors": ball_mod_colors
-	}
-	shop_manager.configure(shop_config)
-	shop_manager.set_callbacks(_shop_callbacks())
-
 func _can_afford(price: int) -> bool:
 	return run.gold >= price
 
@@ -1616,19 +1451,11 @@ func _spend_gold(price: int) -> void:
 func _set_info_text(text: String) -> void:
 	info_label.text = text
 
-func _get_deck_size() -> int:
-	if deck_manager:
-		return deck_manager.deck.size()
-	return 0
-
 func _upgrade_starting_hand(bonus: int) -> int:
-	if shop_max_hand_size > 0:
-		run.starting_hand_size = min(run.starting_hand_size + bonus, shop_max_hand_size)
+	if shop_manager.max_hand_size > 0:
+		run.starting_hand_size = min(run.starting_hand_size + bonus, shop_manager.max_hand_size)
 	else:
 		run.starting_hand_size += bonus
-	return run.starting_hand_size
-
-func _get_starting_hand_size() -> int:
 	return run.starting_hand_size
 
 func _apply_vitality(max_bonus: int, heal: int) -> int:
@@ -1641,9 +1468,6 @@ func _apply_max_energy_buff(bonus: int) -> int:
 	run.max_energy = run.base_max_energy + run.max_energy_bonus
 	run.energy = min(run.max_energy, run.energy)
 	return run.max_energy
-
-func _get_max_energy_bonus() -> int:
-	return run.max_energy_bonus
 
 func _apply_paddle_width_buff(bonus: float) -> float:
 	run.base_paddle_half_width += bonus
@@ -1666,21 +1490,20 @@ func _apply_reserve_ball_buff(bonus: int) -> int:
 	run.volley_ball_bonus_base = min(1, run.volley_ball_bonus_base + bonus)
 	return run.volley_ball_bonus_base
 
-func _get_reserve_ball_bonus() -> int:
-	return run.volley_ball_bonus_base
-
 func _apply_shop_discount(percent: float) -> void:
 	if percent <= 0.0:
 		return
 	var multiplier: float = 1.0 - (percent / 100.0)
 	run.shop_discount_multiplier *= max(0.0, multiplier)
-	_configure_shop_manager()
-	_build_shop_buttons()
+	shop_manager.refresh_prices()
+	if state == GameState.SHOP:
+		_build_shop_buttons()
 
 func _apply_shop_entry_cards(amount: int) -> int:
 	run.shop_entry_card_bonus += amount
 	if state == GameState.SHOP:
 		_add_shop_entry_offers(amount, "Shop Scribe")
+		_build_shop_buttons()
 	return run.shop_entry_card_bonus
 
 func _show_rest() -> void:
@@ -2056,37 +1879,21 @@ func _hand_has_card(card_id: String, exclude_instance_id: int = -1) -> bool:
 	return false
 
 func _destroy_random_bricks(amount: int) -> void:
-	var bricks: Array = _get_active_bricks()
+	var bricks: Array[Node] = encounter_manager.get_bricks()
 	_shuffle_array(bricks)
 	for i in range(min(amount, bricks.size())):
 		var brick: Node = bricks[i]
 		_apply_brick_damage_cap(brick, 999)
 
 func _pick_random_brick() -> Node:
-	var bricks: Array = _get_active_bricks()
-	_shuffle_array(bricks)
-	for brick in bricks:
-		if brick != null:
-			return brick
-	return null
-
-func _get_active_bricks() -> Array:
-	if encounter_manager != null and encounter_manager.has_method("get_bricks"):
-		return encounter_manager.get_bricks()
-	if bricks_root == null:
-		return []
-	return bricks_root.get_children()
+	var bricks: Array[Node] = encounter_manager.bricks
+	if bricks.is_empty():
+		return null
+	return bricks[run_rng.randi_range(0, bricks.size() - 1)]
 
 func _apply_brick_damage_cap(brick: Node, amount: int) -> void:
-	if brick == null:
-		return
-	var capped_amount: int = amount
-	if brick.has_method("get"):
-		var hp_value: Variant = brick.get("hp")
-		if typeof(hp_value) == TYPE_INT and hp_value > 0:
-			capped_amount = min(amount, int(hp_value))
-	if brick.has_method("apply_damage"):
-		brick.apply_damage(capped_amount)
+	if brick.hp > 0:
+		brick.apply_damage(mini(amount, brick.hp))
 
 func _pick_random_card() -> String:
 	if card_pool.is_empty():
@@ -2099,13 +1906,6 @@ func _pick_random_mod() -> String:
 		return ""
 	var index: int = run_rng.randi_range(0, ball_mod_order.size() - 1)
 	return String(ball_mod_order[index])
-
-func _pick_random_mods(count: int) -> Array[String]:
-	var mods: Array[String] = ball_mod_order.duplicate()
-	_shuffle_array(mods)
-	if mods.is_empty():
-		return []
-	return mods.slice(0, min(count, mods.size()))
 
 func _shuffle_array(values: Array) -> void:
 	for i in range(values.size() - 1, 0, -1):

@@ -101,14 +101,6 @@ func remove_card_instance_from_all(instance_id: int, remove_from_deck: bool = tr
 	_emit_hand_changed()
 	_emit_piles_changed()
 
-func remove_card_from_deck(card_id: String) -> void:
-	_remove_one_by_card_id(deck, card_id)
-	_emit_piles_changed()
-
-func play_card_instance(instance_id: int) -> void:
-	_remove_one_instance_from_array(hand, instance_id)
-	_emit_hand_changed()
-
 func _shuffle_into_draw(cards: Array) -> void:
 	draw_pile = cards.duplicate()
 	_shuffle_array(draw_pile)
@@ -132,21 +124,6 @@ func get_card_id_from_hand(instance_id: int) -> String:
 	var card := _get_instance_from_array(hand, instance_id)
 	return String(card.get("card_id", ""))
 
-func get_card_id_for_instance(instance_id: int) -> String:
-	var card := _get_instance_from_array(hand, instance_id)
-	if not card.is_empty():
-		return String(card.get("card_id", ""))
-	card = _get_instance_from_array(draw_pile, instance_id)
-	if not card.is_empty():
-		return String(card.get("card_id", ""))
-	card = _get_instance_from_array(discard_pile, instance_id)
-	if not card.is_empty():
-		return String(card.get("card_id", ""))
-	card = _get_instance_from_array(deck, instance_id)
-	if not card.is_empty():
-		return String(card.get("card_id", ""))
-	return ""
-
 func _get_instance_from_array(values: Array, instance_id: int) -> Dictionary:
 	for card in values:
 		if card is Dictionary and int(card.get("id", -1)) == instance_id:
@@ -160,13 +137,6 @@ func _remove_one_instance_from_array(values: Array, instance_id: int) -> Diction
 			values.remove_at(index)
 			return card
 	return {}
-
-func _remove_one_by_card_id(values: Array, card_id: String) -> void:
-	for index in range(values.size()):
-		var card = values[index]
-		if card is Dictionary and String(card.get("card_id", "")) == card_id:
-			values.remove_at(index)
-			return
 
 func _emit_hand_changed() -> void:
 	hand_changed.emit(hand.duplicate())
