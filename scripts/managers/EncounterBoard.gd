@@ -4,6 +4,7 @@ class_name EncounterBoard
 # Board clocks live under Bricks so deck/map previews suspend movement too.
 const Block = preload("res://scripts/Brick.gd")
 const RAILS: Array[String] = ["left", "top", "right", "bottom", ""]
+const REINFORCEMENT_HP: int = 2
 const STEP_SECONDS: float = 2.5
 const BOSS_ICONS: Dictionary = {
 	"boss_act1": preload("res://assets/icons/warden.svg"),
@@ -269,6 +270,9 @@ func _advance_crown() -> void:
 	elif phase == 3 and _bricks.size() == 1:
 		detail = "III   ·   Last core exposed."
 		queue_redraw()
+
+func pending_guard_hp() -> int:
+	return REINFORCEMENT_HP if _relay != null else 0
 
 func on_drop() -> void:
 	if _relay == null:

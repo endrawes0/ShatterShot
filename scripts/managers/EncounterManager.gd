@@ -89,7 +89,7 @@ func start_encounter(config: EncounterConfig, on_brick_destroyed: Callable, on_b
 	encounter_started.emit(config)
 
 func _add_guard(cell: Vector2i, config: EncounterConfig, destroyed: Callable, damaged: Callable) -> void:
-	_spawn_brick(cell.x, cell.y, config.rows, config.cols, 2, Color("84ffcb"), {}, destroyed, damaged)
+	_spawn_brick(cell.x, cell.y, config.rows, config.cols, EncounterBoard.REINFORCEMENT_HP, Color("84ffcb"), {}, destroyed, damaged)
 
 func set_in_flight(active: bool) -> void:
 	if board != null:
@@ -100,6 +100,13 @@ func get_bricks() -> Array[Node]:
 
 func calculate_threat(multiplier: float = 1.0) -> int:
 	return roundi(float(_threat) * maxf(0.0, multiplier))
+
+func threat_after_drop(multiplier: float) -> int:
+	var total: int = _threat + (board.pending_guard_hp() if board != null else 0)
+	for brick: Node in bricks:
+		if brick.regen_on_drop and brick.hp > 0:
+			total += brick.regen_amount
+	return roundi(float(total) * maxf(0.0, multiplier))
 
 func _on_threat_changed(delta: int) -> void:
 	_threat += delta

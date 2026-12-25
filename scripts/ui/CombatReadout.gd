@@ -20,6 +20,7 @@ var _changes: Dictionary = {}
 var _floats: Array[Dictionary] = []
 var _preview: String = ""
 var _status: String = ""
+var _drop_cost: int = 0
 var _top: Control
 var _was_visible: bool = false
 var _source_id: int = -1
@@ -116,7 +117,9 @@ func refresh() -> void:
 		return
 	var run: RunState = game.run
 	var threat: int = game.encounter_manager.calculate_threat(game.act_threat_multiplier)
-	var incoming: int = maxi(0, threat - run.block)
+	var flying: bool = game.state == Phase.VOLLEY and not game.combat.active_balls.is_empty()
+	_drop_cost = game.encounter_manager.threat_after_drop(game.act_threat_multiplier) - threat
+	var incoming: int = maxi(0, threat + (_drop_cost if flying else 0) - run.block)
 	var launches: int = game.combat.reserve if game.state == Phase.VOLLEY else 1 + game.combat.extra_balls
 	var next: Array[int] = [run.hp, run.gold, run.energy, threat, run.block, incoming, (1 + game.combat.damage_bonus) * game.combat.damage_multiplier, launches]
 	if _was_visible:
@@ -136,6 +139,8 @@ func refresh() -> void:
 
 func _effects() -> String:
 	var lines: PackedStringArray = []
+	if _drop_cost > 0:
+		lines.append("Drop +%d threat" % _drop_cost)
 	if game.active_ball_mod != "":
 		var key: String = game.active_ball_mod
 		lines.append("%s ×%d" % [game.ball_mod_data[key].name, game.ball_mod_counts[key]])
@@ -207,6 +212,8 @@ func _draw() -> void:
 			0: value += "/%d" % game.run.max_hp
 			2: value += "/%d" % game.run.max_energy
 			5:
+				if _drop_cost and game.state == Phase.VOLLEY and not game.combat.active_balls.is_empty():
+					caption = "ON DROP"
 				if lethal:
 					draw_rect(Rect2(x, 1, cell, 42), Color("782331"))
 					caption = "LETHAL"

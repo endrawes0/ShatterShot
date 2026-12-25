@@ -129,8 +129,8 @@ var test_lab_entry: bool = false
 var test_lab_panel: Control = null
 var run: RunState = RunState.new()
 var combat: CombatManager = CombatManager.new()
-var journey: Journey = Journey.new()
-var readout: CombatReadout = CombatReadout.new()
+@onready var journey: Journey = Journey.new()
+@onready var readout: CombatReadout = CombatReadout.new()
 var state_manager: StateManager = StateManager.new()
 var completion: EncounterCompletion = EncounterCompletion.new(self)
 var mods: BallModController = BallModController.new(self)
@@ -1105,7 +1105,11 @@ func _on_ball_lost(ball: Node) -> void:
 		encounter_manager.set_in_flight(false)
 	if post_clear_catch_active:
 		return
+	var before_drop: int = encounter_manager.calculate_threat(act_threat_multiplier)
 	encounter_manager.regen_bricks_on_drop()
+	var growth: int = encounter_manager.calculate_threat(act_threat_multiplier) - before_drop
+	if growth > 0:
+		readout.record("Ball dropped   +%d threat" % growth)
 	_update_labels()
 	if current_is_boss and encounter_manager:
 		if encounter_manager.drop_bricks_one_row(paddle.position.y + BALL_SPAWN_OFFSET.y - 16.0):

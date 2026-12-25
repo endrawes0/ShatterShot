@@ -24,7 +24,17 @@ check() {
 
 check '' --import
 check 'Scene validation OK' --script res://scripts/validate_scenes.gd
-check 'Regression tests OK' --fixed-fps 60 --script "$root/tests/gameplay.gd"
+for suite in gameplay cards encounters save journey pilot; do
+  case "$suite" in
+    gameplay) marker="Regression" ;;
+    cards) marker="Card" ;;
+    encounters) marker="Encounter" ;;
+    save) marker="Save" ;;
+    journey) marker="Journey" ;;
+    pilot) marker="Pilot" ;;
+  esac
+  XDG_DATA_HOME="$work/user-$suite" check "$marker tests OK" --fixed-fps 60 --script "$root/tests/$suite.gd"
+done
 check 'Quit requested with a paused run' --script "$root/tests/quit.gd"
 check 'Quit requested with a paused run' --script "$root/tests/quit.gd" -- window
 for preset in Linux Windows macOS; do
