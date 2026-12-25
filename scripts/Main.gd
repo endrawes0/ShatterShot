@@ -140,7 +140,7 @@ var reward_manager: RewardManager
 var shop_manager: ShopManager
 var act_transition_manager: ActTransitionManager
 var balance_data: BalanceData
-var card_effect_registry: CardEffectRegistry
+var card_context: CardContext
 
 
 var card_data: Dictionary = {}
@@ -238,7 +238,6 @@ func _ready() -> void:
 		_apply_act_limits()
 		deck_manager = DeckManager.new()
 		add_child(deck_manager)
-		card_effect_registry = CardEffectRegistry.new()
 		hud_controller = HudController.new()
 		add_child(hud_controller)
 		hud_controller.setup({
@@ -964,6 +963,7 @@ func _start_boss() -> void:
 	_transition_event("enter_room_boss")
 
 func _begin_encounter(is_elite: bool, is_boss: bool) -> void:
+	card_context = CardContext.new(run, combat, deck_manager)
 	_hide_all_panels()
 	_clear_active_balls()
 	post_clear_catch_active = false
@@ -1014,7 +1014,7 @@ func _start_turn() -> void:
 	riposte_wound_active = false
 	_update_reserve_indicator()
 	_apply_paddle_buffs()
-	deck_manager.draw_cards(run.starting_hand_size)
+	deck_manager.begin_turn(run.starting_hand_size)
 	_refresh_hand()
 	_refresh_mod_buttons()
 	_update_labels()
@@ -1852,26 +1852,18 @@ func _play_card(instance_id: int) -> void:
 		return
 	if state != GameState.PLANNING:
 		return
-	var card_id: String = deck_manager.get_card_id_from_hand(instance_id)
-	if card_id == "":
+	var result: CardResolution = CardEffectRegistry.play(card_context, card_data, instance_id)
+	if not result.error.is_empty():
+		info_label.text = result.error
 		return
-	if card_id == "riposte" and not _hand_has_card("parry", instance_id):
-		_show_toast("Riposte requires a Parry in hand.", Color(1, 1, 1, 1), 1.6)
-		return
-	var cost: int = card_data[card_id]["cost"]
-	if run.energy < cost:
-		info_label.text = "Not enough energy."
-		return
-	run.energy -= cost
-	var should_discard: bool = _apply_card_effect(card_id, instance_id)
+	var card_id: String = result.card_id
+	_apply_card_resolution(result)
 	if is_queued_for_deletion():
 		return
 	if unlock_manager != null:
 		var newly_unlocked: Array[String] = unlock_manager.record_card_played(card_id)
 		if not newly_unlocked.is_empty():
 			unlock_manager.enqueue_unlock_rewards(newly_unlocked)
-	if should_discard:
-		deck_manager.discard_card_instance(instance_id)
 	_refresh_hand()
 	_update_reserve_indicator()
 	_update_labels()
@@ -1879,22 +1871,19 @@ func _play_card(instance_id: int) -> void:
 func _is_planning_state() -> bool:
 	return state == GameState.PLANNING and not _end_encounter_in_progress
 
-func _apply_card_effect(card_id: String, instance_id: int) -> bool:
-	if card_effect_registry == null:
-		return true
-	return card_effect_registry.apply(card_id, self, instance_id)
-
-func _hand_has_card(card_id: String, exclude_instance_id: int = -1) -> bool:
-	if deck_manager == null:
-		return false
-	for card in deck_manager.hand:
-		if card is Dictionary:
-			var card_instance_id: int = int(card.get("id", -1))
-			if card_instance_id == exclude_instance_id:
-				continue
-			if String(card.get("card_id", "")) == card_id:
-				return true
-	return false
+func _apply_card_resolution(result: CardResolution) -> void:
+	if not result.message.is_empty():
+		info_label.text = result.message
+	parry_wound_active = parry_wound_active or result.parry
+	riposte_wound_active = riposte_wound_active or result.riposte
+	if result.widen_turns > 0:
+		paddle_buff_turns = maxi(paddle_buff_turns, result.widen_turns)
+		paddle.set_half_width(run.base_paddle_half_width + 30.0)
+	if result.haste_turns > 0:
+		paddle_speed_buff_turns = maxi(paddle_speed_buff_turns, result.haste_turns)
+		paddle.speed = run.base_paddle_speed * paddle_speed_multiplier
+	if result.destroy_count > 0:
+		_destroy_random_bricks(result.destroy_count)
 
 func _destroy_random_bricks(amount: int) -> void:
 	var bricks: Array[Node] = encounter_manager.get_bricks()

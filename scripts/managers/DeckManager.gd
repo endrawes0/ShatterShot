@@ -5,7 +5,6 @@ signal hand_changed(hand: Array)
 signal piles_changed(draw_pile: Array, discard_pile: Array, deck: Array)
 
 const MAX_HAND_SIZE: int = 7
-const CARDS: CardData = preload("res://data/balance/cards.tres")
 
 var deck: Array = []
 var draw_pile: Array = []
@@ -145,7 +144,8 @@ func _make_card_instance(card_id: String) -> Dictionary:
 
 func can_upgrade_card(instance_id: int) -> bool:
 	var card: Dictionary = _get_instance_from_array(deck, instance_id)
-	var data: Dictionary = CARDS.card_data.get(card.get("card_id", ""), {})
+	var cards: CardData = load("res://data/balance/cards.tres")
+	var data: Dictionary = cards.card_data.get(card.get("card_id", ""), {})
 	return data.has("upgrade") and not bool(card.get("upgraded", false))
 
 func upgrade_card(instance_id: int) -> bool:
