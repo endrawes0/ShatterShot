@@ -42,19 +42,15 @@ func _init() -> void:
 
 func load_configs_from_dir(path: String) -> void:
 	config_library.clear()
-	var dir := DirAccess.open(path)
-	if dir == null:
-		return
-	dir.list_dir_begin()
-	var file_name := dir.get_next()
-	while file_name != "":
-		if not dir.current_is_dir() and file_name.ends_with(".tres"):
+	# ResourceLoader exposes the original names of remapped files in PCKs.
+	var files: PackedStringArray = ResourceLoader.list_directory(path)
+	files.sort()
+	for file_name: String in files:
+		if file_name.ends_with(".tres"):
 			var resource_path := path.path_join(file_name)
 			var resource := ResourceLoader.load(resource_path)
 			if resource is EncounterConfig:
 				config_library.append(resource)
-		file_name = dir.get_next()
-	dir.list_dir_end()
 
 func setup(root: Node2D, scene: PackedScene, size: Vector2, gap: Vector2, margin: float, palette: Array[Color]) -> void:
 	bricks_root = root

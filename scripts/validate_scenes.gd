@@ -6,14 +6,12 @@ func _initialize() -> void:
 
 func _validate() -> void:
 	var ok: bool = true
-	var scenes: PackedStringArray = DirAccess.get_files_at("res://scenes")
-	if scenes.is_empty():
-		push_error("No scenes found")
-		quit(1)
-		return
+	var scenes: PackedStringArray = ResourceLoader.list_directory("res://scenes")
+	var count: int = 0
 	for file in scenes:
 		if not file.ends_with(".tscn"):
 			continue
+		count += 1
 		var path: String = "res://scenes/" + file
 		var scene: PackedScene = load(path) as PackedScene
 		if scene == null or not scene.can_instantiate():
@@ -29,8 +27,11 @@ func _validate() -> void:
 			push_error("Invalid scene script: " + path)
 			ok = false
 		instance.free()
+	if count == 0:
+		push_error("No scenes found")
+		ok = false
 	if ok:
-		print("Scene validation OK")
+		print("Scene validation OK (%d)" % count)
 	quit(0 if ok else 1)
 
 func _valid_scripts(node: Node) -> bool:
