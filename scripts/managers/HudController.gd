@@ -1,6 +1,13 @@
 extends Node
 class_name HudController
 
+var game: GameRun
+var _retained: Dictionary = {}
+const EXTRA_ART: Texture2D = preload("res://assets/Expansion.png")
+const EXTRA_CELLS: Array[String] = [
+	"charge", "ricochet", "salvage", "overclock", "fortify", "magnet", "purge",
+	"cascade", "shield_bash", "quickdraw", "barrage", "last_stand", "capacitor"
+]
 var energy_label: Label
 var deck_label: Label
 var discard_label: Label
@@ -93,6 +100,50 @@ func update_labels(energy: int, max_energy: int, draw_count: int, discard_count:
 		var display_floor: int = min(max(1, floor_index), max_floors)
 		floor_label.text = "Floor %d/%d" % [display_floor, max_floors]
 
+func mark_retained(cards: Array) -> void:
+	_retained.clear()
+	for card: Dictionary in cards:
+		_retained[card.id] = true
+
+func play_feedback(id: int) -> void:
+	game.readout.preview(id, "")
+	for button: Button in hand_container.get_children():
+		if button.get_meta("instance_id") == id:
+			CardFeedback.animate_play(button, discard_button.get_global_rect().get_center())
+			break
+
+func _set_face(button: Button, instance: Dictionary, hand: bool) -> void:
+	var data: Dictionary = CardData.describe(card_data, instance)
+	var name_label: Label = button.get_node("CardLayout/NameFrame/NameLabel")
+	var held: bool = hand and _retained.has(instance.id)
+	name_label.text = "%s\n%d EN  %s" % [data.name, data.cost, "· HELD" if held else ""]
+	name_label.add_theme_color_override("font_color", Color("ffcf77") if data.upgraded else Color("ecf8ff"))
+	set_card_button_desc(button, data.desc)
+	var hint: String = "%s   /   %s\n%s" % [data.name, String(data.get("rarity", "common")).capitalize(), data.desc]
+	if hand and game.card_context != null:
+		var advice: Dictionary = CardFeedback.hint(game, instance, data)
+		button.disabled = button.disabled or not advice.allowed
+		button.modulate = Color.WHITE if advice.allowed else Color(0.62, 0.69, 0.74)
+		button.set_meta("advice", advice.text)
+		hint += "\n" + advice.text
+		if button.is_hovered() and game._is_planning_state():
+			game.readout.preview(instance.id, advice.text)
+	button.tooltip_text = hint
+
+func _preview(button: Button, show: bool) -> void:
+	if game._is_planning_state():
+		game.readout.preview(button.get_meta("instance_id"), button.get_meta("advice", "") if show else "")
+
+func _settle_card(button: Button, previous_x: float) -> void:
+	if not is_instance_valid(button) or not button.is_inside_tree() or not App.get_vfx_enabled():
+		return
+	var layout: Control = button.get_node("CardLayout")
+	var drift: float = previous_x - button.position.x
+	if absf(drift) < 1:
+		return
+	layout.position.x = 6 + drift
+	button.create_tween().tween_property(layout, "position:x", 6.0, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
 func refresh_hand(cards: Array, disabled: bool, on_pressed: Callable) -> void:
 	if hand_container == null:
 		return
@@ -109,9 +160,23 @@ func refresh_hand(cards: Array, disabled: bool, on_pressed: Callable) -> void:
 			button.set_meta("card_id", card.card_id)
 			button.pressed.connect(on_pressed.bind(id))
 			hand_container.add_child(button)
+			button.mouse_entered.connect(_preview.bind(button, true))
+			button.mouse_exited.connect(_preview.bind(button, false))
+			button.focus_entered.connect(_preview.bind(button, true))
+			button.focus_exited.connect(_preview.bind(button, false))
+			if App.get_vfx_enabled():
+				var layout: Control = button.get_node("CardLayout")
+				layout.position.y += 26
+				layout.modulate.a = 0.0
+				var arrival: Tween = layout.create_tween().set_parallel()
+				arrival.tween_property(layout, "position:y", 6.0, 0.18).set_delay(index * 0.025)
+				arrival.tween_property(layout, "modulate:a", 1.0, 0.13).set_delay(index * 0.025)
 		else:
+			if cards.size() != hand_container.get_child_count() or index != button.get_index():
+				_settle_card.call_deferred(button, button.position.x)
 			existing.erase(id)
 		button.disabled = disabled
+		_set_face(button, card, true)
 		if button.get_index() != index:
 			hand_container.move_child(button, index)
 	for stale: Button in existing.values():
@@ -142,6 +207,7 @@ func populate_card_container(container: Container, cards: Array, on_pressed: Cal
 		button.set_meta("card_id", card_id)
 		if instance_id >= 0:
 			button.set_meta("instance_id", instance_id)
+			_set_face(button, card, false)
 		button.disabled = disabled
 		if on_pressed.is_valid():
 			button.pressed.connect(func() -> void:
@@ -200,11 +266,22 @@ func create_card_button(card_id: String) -> Button:
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var index: int = ART_CELLS.find(card_id)
+	var atlas: Texture2D = CARD_ART
+	var region: Rect2
+	if index == -1:
+		index = EXTRA_CELLS.find(card_id)
+		atlas = EXTRA_ART
+		# This painted sheet has uneven vertical gutters.
+		var row: int = floori(index / 4.0)
+		var rows: Array[int] = [0, 305, 590, 890, 1254]
+		region = Rect2((index % 4) * 313.5, rows[row], 313.5, rows[row + 1] - rows[row])
+	else:
+		var cell: Vector2 = atlas.get_size() / 4.0
+		region = Rect2(Vector2(index % 4, floori(index / 4.0)) * cell, cell)
 	if index >= 0:
 		var texture: AtlasTexture = AtlasTexture.new()
-		texture.atlas = CARD_ART
-		var cell: Vector2 = CARD_ART.get_size() / 4.0
-		texture.region = Rect2(Vector2(index % 4, floori(index / 4.0)) * cell, cell)
+		texture.atlas = atlas
+		texture.region = region
 		texture.filter_clip = true
 		art.texture = texture
 	layout.add_child(art)
@@ -244,7 +321,7 @@ func _card_label(card_id: String) -> String:
 
 func _card_tooltip(card_id: String) -> String:
 	var card: Dictionary = card_data[card_id]
-	return "%s (%d energy)\n%s" % [card["name"], card["cost"], card["desc"]]
+	return "%s (%d energy)  ·  %s\n%s" % [card["name"], card["cost"], String(card.get("rarity", "common")).capitalize(), card["desc"]]
 
 func _apply_card_style(button: Button, card_id: String) -> void:
 	var card_type: String = card_data[card_id].get("type", "utility")
@@ -255,6 +332,11 @@ func _apply_card_style(button: Button, card_id: String) -> void:
 		box.border_color = accent.darkened(0.45) if state == "disabled" else accent
 		box.set_border_width_all(1)
 		box.border_width_top = 3
+		var rarity: String = card_data[card_id].get("rarity", "common")
+		if rarity in ["rare", "uncommon"]:
+			box.border_width_bottom = 3
+			box.shadow_color = Color("ffb649") if rarity == "rare" else Color("648bee")
+			box.shadow_size = 2
 		box.set_corner_radius_all(6)
 		button.add_theme_stylebox_override(state, box)
 

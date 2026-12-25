@@ -39,7 +39,6 @@ const VOLLEY_PROMPT_OFFSET_Y: float = -70.0
 const START_PROMPT_EXTRA_OFFSET_Y: float = 40.0
 const VICTORY_REVIVE_HP_BONUS: int = 25
 const VICTORY_REVIVE_TOAST: String = "Resurrection: You pull yourself back from the brink of death! (+25 HP)"
-const CATCH_TOAST: String = "Nice catch!"
 const BOUNCE_CATCH_HEAL_AMOUNT: int = 25
 const CATCH_PARTICLE_COUNT: int = 12
 const CATCH_PARTICLE_SPEED_X: Vector2 = Vector2(-160.0, 160.0)
@@ -128,6 +127,7 @@ var test_lab_entry: bool = false
 var test_lab_panel: Control = null
 var run: RunState = RunState.new()
 var combat: CombatManager = CombatManager.new()
+var readout: CombatReadout = CombatReadout.new()
 var state_manager: StateManager = StateManager.new()
 var _end_encounter_in_progress: bool = false
 
@@ -259,6 +259,8 @@ func _ready() -> void:
 			"gameover_panel": gameover_panel,
 			"hand_container": hand_container
 		}, card_data, CARD_TYPE_COLORS, CARD_BUTTON_SIZE)
+		readout.setup(self)
+		hud_controller.game = self
 		unlock_manager = App.get_unlock_manager()
 		if unlock_manager != null:
 			unlock_manager.bind_run_context(
@@ -545,7 +547,7 @@ func _set_hud_tooltips() -> void:
 	gold_label.mouse_filter = Control.MOUSE_FILTER_STOP
 	gold_label.tooltip_text = "Spend gold at shops."
 	threat_label.mouse_filter = Control.MOUSE_FILTER_STOP
-	threat_label.tooltip_text = "Incoming damage if you end the turn without clearing."
+	threat_label.tooltip_text = "Remaining threat before block."
 	floor_label.mouse_filter = Control.MOUSE_FILTER_STOP
 	floor_label.tooltip_text = "Current room in the run."
 	info_label.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -1014,6 +1016,7 @@ func _start_turn() -> void:
 	riposte_wound_active = false
 	_update_reserve_indicator()
 	_apply_paddle_buffs()
+	hud_controller.mark_retained(deck_manager.hand)
 	deck_manager.begin_turn(run.starting_hand_size)
 	_refresh_hand()
 	_refresh_mod_buttons()
@@ -1025,7 +1028,9 @@ func _end_turn() -> void:
 	if state != GameState.PLANNING or _actions_blocked():
 		return
 	_discard_hand()
-	var incoming: int = run.apply_threat(encounter_manager.calculate_threat(act_threat_multiplier))
+	var threat: int = encounter_manager.calculate_threat(act_threat_multiplier)
+	var incoming: int = run.apply_threat(threat)
+	readout.record("%d threat   −   %d blocked   =   %d HP lost" % [threat, mini(run.block, threat), incoming])
 	info_label.text = "You take %d damage." % incoming
 	if run.hp <= 0:
 		_transition_event("planning_lose")
@@ -1048,6 +1053,7 @@ func _launch_reserve_ball() -> void:
 	combat.reserve -= 1
 	_spawn_volley_ball()
 	info_label.text = "Extra ball launched."
+	readout.refresh()
 
 func _spawn_volley_ball() -> void:
 	var speed_factor: float = act_ball_speed_multiplier * App.get_ball_speed_multiplier()
@@ -1101,12 +1107,16 @@ func _apply_catch_rewards(ball: Node) -> void:
 	ball_color.a = 1.0
 	combat.retire(ball)
 	_spawn_catch_particles(catch_pos, ball_color)
-	_show_toast(CATCH_TOAST, Color(1.0, 0.9, 0.2, 1.0), 1.6)
 	if is_bounce_ball:
+		var before: int = run.hp
 		run.hp = min(run.max_hp, run.hp + BOUNCE_CATCH_HEAL_AMOUNT)
+		readout.record("Bonus catch   +%d HP" % (run.hp - before))
+		_show_toast("+%d HP" % (run.hp - before) if run.hp > before else "Full health", Color("68f4cb"), 0.8)
 		_update_labels()
 	else:
 		pending_next_encounter_bonus_balls += 1
+		readout.record("Catch   +1 launch next encounter")
+		_show_toast("+1 launch next fight", Color("75dbff"), 0.8)
 	if paddle != null:
 		_pulse_icon(HEAL_ICON if is_bounce_ball else RESERVE_ICON, paddle.global_position + Vector2.UP * 50.0)
 
@@ -1175,7 +1185,9 @@ func _confirm_forfeit_volley() -> void:
 	_forfeit_volley()
 
 func _apply_volley_threat() -> void:
-	var incoming: int = run.apply_threat(encounter_manager.calculate_threat(act_threat_multiplier))
+	var threat: int = encounter_manager.calculate_threat(act_threat_multiplier)
+	var incoming: int = run.apply_threat(threat)
+	readout.record("%d threat   −   %d blocked   =   %d HP lost" % [threat, mini(run.block, threat), incoming])
 	if run.hp <= 0:
 		_transition_event("volley_lose")
 		return
@@ -1826,6 +1838,7 @@ func _on_brick_destroyed(brick: Node2D) -> void:
 		var target: Node2D = null
 		if not parry_wound_active:
 			deck_manager.add_card("wound")
+			readout.record("Cursed brick   +1 Wound")
 		elif riposte_wound_active:
 			target = _pick_random_brick() as Node2D
 			info_label.text = "Riposte deflects a wound."
@@ -1860,8 +1873,11 @@ func _play_card(instance_id: int) -> void:
 	var result: CardResolution = CardEffectRegistry.play(card_context, card_data, instance_id)
 	if not result.error.is_empty():
 		info_label.text = result.error
+		readout.refresh()
 		return
 	var card_id: String = result.card_id
+	hud_controller.play_feedback(instance_id)
+	readout.card_played(card_id)
 	_apply_card_resolution(result)
 	if is_queued_for_deletion():
 		return
@@ -1956,6 +1972,7 @@ func _update_labels() -> void:
 		run.floor_index,
 		max_floors
 	)
+	readout.refresh()
 
 func _spawn_wound_flyout(start_pos: Vector2, is_blocked: bool, target: Node2D) -> void:
 	if not App.get_vfx_enabled():
@@ -1994,7 +2011,10 @@ func _refresh_mod_buttons() -> void:
 		var mod: Dictionary = ball_mod_data[mod_id]
 		var active_mod_id := mod_id
 		var button := Button.new()
-		button.text = "%s x%d" % [mod["name"], count]
+		button.text = "%s ×%d" % [mod["name"], count]
+		button.set_meta("mod_id", mod_id)
+		button.toggle_mode = true
+		button.set_pressed_no_signal(active_ball_mod == mod_id)
 		button.tooltip_text = mod["desc"]
 		if ball_mod_colors.has(mod_id):
 			button.self_modulate = ball_mod_colors[mod_id]
@@ -2002,6 +2022,13 @@ func _refresh_mod_buttons() -> void:
 			_select_ball_mod(active_mod_id)
 		)
 		App.apply_neutral_button_style(button)
+		var active_style: StyleBoxFlat = StyleBoxFlat.new()
+		active_style.bg_color = Color("1b4852")
+		active_style.set_border_width_all(2)
+		active_style.border_color = Color.WHITE
+		active_style.set_corner_radius_all(4)
+		button.add_theme_stylebox_override("pressed", active_style)
+		button.add_theme_stylebox_override("hover_pressed", active_style)
 		App.bind_button_feedback(button)
 		mods_buttons.add_child(button)
 	var clear_button := Button.new()
@@ -2022,6 +2049,10 @@ func _select_ball_mod(mod_id: String) -> void:
 	_apply_ball_mod_to_active_balls()
 
 func _apply_ball_mod_to_active_balls() -> void:
+	for item: Button in mods_buttons.get_children():
+		if item.has_meta("mod_id"):
+			item.set_pressed_no_signal(item.get_meta("mod_id") == active_ball_mod)
+	readout.refresh()
 	for ball: Ball in combat.active_balls:
 		ball.set_ball_mod(active_ball_mod)
 
