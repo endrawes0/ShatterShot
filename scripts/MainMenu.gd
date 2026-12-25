@@ -3,6 +3,8 @@ extends Control
 @onready var start_button: Button = $Center/VBox/Buttons/StartButton
 @onready var continue_button: Button = $Center/VBox/Buttons/ContinueRow/ContinueButton
 @onready var end_button: Button = $Center/VBox/Buttons/ContinueRow/EndButton
+@onready var history_button: Button = $Center/VBox/Buttons/HistoryButton
+@onready var archive_notice: Label = $Center/VBox/Buttons/ArchiveNotice
 @onready var help_button: Button = $Center/VBox/Buttons/HelpButton
 @onready var settings_button: Button = $Center/VBox/Buttons/SettingsButton
 @onready var test_button: Button = $Center/VBox/Buttons/TestButton
@@ -32,6 +34,7 @@ func _ready() -> void:
 	continue_button.pressed.connect(_continue_or_practice)
 	if end_button:
 		end_button.pressed.connect(_end_run_or_practice)
+	history_button.pressed.connect(_open_history)
 	help_button.pressed.connect(_open_help)
 	settings_button.pressed.connect(_open_settings)
 	test_button.pressed.connect(_open_test_lab)
@@ -46,7 +49,10 @@ func _ready() -> void:
 	_setup_practice_dialog()
 	_lock_test_lab()
 	_update_continue_button()
-	start_button.grab_focus()
+	if App.has_saved_run() and not App.has_run():
+		continue_button.grab_focus()
+	else:
+		start_button.grab_focus()
 	App.bind_button_feedback(self)
 
 func _input(event: InputEvent) -> void:
@@ -84,6 +90,7 @@ func _open_seed_dialog() -> void:
 		return
 	_set_seed_status("")
 	seed_input.text = ""
+	seed_dialog.ok_button_text = "Replace saved run" if App.has_saved_run() else "Start"
 	seed_dialog.popup_centered()
 	if seed_input:
 		seed_input.grab_focus()
@@ -101,13 +108,50 @@ func _continue_or_practice() -> void:
 	if App.has_run():
 		App.continue_run()
 		return
+	if App.has_saved_run():
+		App.resume_run()
+		return
 	_open_practice_dialog()
 
 func _end_run_or_practice() -> void:
 	if not App.has_run():
+		_open_practice_dialog()
 		return
 	App.end_run_to_menu()
 	_update_continue_button()
+
+func _open_history() -> void:
+	var records: Array[Dictionary] = App.run_archive.history
+	if records.is_empty():
+		return
+	var dialog: ConfirmationDialog = ConfirmationDialog.new()
+	dialog.name = "RunHistory"
+	dialog.title = "Run History"
+	dialog.ok_button_text = "Replace saved run and replay" if App.has_saved_run() else "Replay seed"
+	dialog.cancel_button_text = "Close"
+	dialog.visibility_changed.connect(func() -> void:
+		if not dialog.visible:
+			dialog.queue_free()
+	)
+	var layout: VBoxContainer = VBoxContainer.new()
+	layout.add_theme_constant_override("separation", 16)
+	var select: OptionButton = OptionButton.new()
+	for record: Dictionary in records:
+		var result: String = "Victory" if record.won else "Defeat"
+		select.add_item("%s   /   %s   /   Act %d, Floor %d" % [record.date, result, record.act, record.floor])
+	layout.add_child(select)
+	var report: RunReport = RunReport.new()
+	layout.add_child(report)
+	report.display(records[0])
+	select.item_selected.connect(func(index: int) -> void: report.display(records[index]))
+	dialog.confirmed.connect(func() -> void:
+		var record: Dictionary = records[select.selected]
+		App.start_new_run(record.seed, record.difficulty)
+	)
+	dialog.add_child(layout)
+	add_child(dialog)
+	dialog.popup_centered(Vector2i(500, 350))
+	select.grab_focus()
 
 func _open_help() -> void:
 	App.show_help()
@@ -121,6 +165,11 @@ func _open_test_lab() -> void:
 func _update_continue_button() -> void:
 	if continue_button == null:
 		return
+	archive_notice.text = App.run_archive.notice
+	archive_notice.visible = not archive_notice.text.is_empty()
+	history_button.disabled = App.run_archive.history.is_empty()
+	history_button.tooltip_text = "Finish a run to see your results." if history_button.disabled else "Review results and replay a seed."
+	continue_button.tooltip_text = ""
 	if App.has_run():
 		continue_button.text = "Continue"
 		continue_button.disabled = false
@@ -128,6 +177,13 @@ func _update_continue_button() -> void:
 			end_button.visible = true
 			end_button.disabled = false
 			end_button.text = "End Practice" if App.is_practice_run() else "End Run"
+	elif App.has_saved_run():
+		var saved: Dictionary = App.run_archive.checkpoint
+		continue_button.text = "Resume"
+		continue_button.tooltip_text = "Act %d, floor %d  /  %d HP  /  Seed %d\nReturn to the last map checkpoint." % [
+			saved.act + 1, saved.run.floor_index + 1, saved.run.hp, saved.seed]
+		end_button.visible = true
+		end_button.text = "Practice"
 	else:
 		continue_button.text = "Practice"
 		continue_button.disabled = false
@@ -376,7 +432,7 @@ func _set_seed_status(message: String) -> void:
 	seed_status.text = message
 
 func _apply_menu_palette() -> void:
-	for button: Button in [start_button, continue_button, end_button, help_button, settings_button, test_button, quit_button]:
+	for button: Button in [start_button, continue_button, end_button, history_button, help_button, settings_button, test_button, quit_button]:
 		var primary: bool = button == start_button
 		var fill: Color = Color("ffad46") if primary else Color("081e28ef")
 		var ink: Color = Color("08151b") if primary else Color("ecfaff")
