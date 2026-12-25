@@ -122,6 +122,7 @@ var run_seed: int = 0
 var outcome_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var map_preview_active: bool = false
 var _planning_focus: Control
+var _steering_keys: Dictionary[int, bool] = {}
 var _covered_panel: Control
 var _layout_initialized: bool = false
 var treasure_reward_entries: Array[Dictionary] = []
@@ -573,18 +574,37 @@ func _input(event: InputEvent) -> void:
 		journey.toggle_inventory()
 		get_viewport().set_input_as_handled()
 		return
-	if event is InputEventKey and event.pressed and not _actions_blocked():
-		# The paddle polls Input directly. Consume directional keys before GUI focus navigation.
-		if state == GameState.VOLLEY and (event.is_action("ui_left") or event.is_action("ui_right")
-				or event.is_action("ui_up") or event.is_action("ui_down")):
-			get_viewport().set_input_as_handled()
+	if event is InputEventKey:
+		var code: int = event.keycode if event.keycode != KEY_NONE else event.physical_keycode
+		if not event.pressed or not event.echo:
+			_steering_keys.erase(code)
+		if not event.pressed or _actions_blocked():
 			return
+		# The paddle polls Input independently of GUI focus. A held steering
+		# key must be released before it can navigate the next hand.
+		if code in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_A, KEY_D]:
+			if _steering_keys.has(code) or _steering_active():
+				_steering_keys[code] = true
+				get_viewport().set_input_as_handled()
+				return
 		if state == GameState.PLANNING and not event.echo and event.keycode == KEY_TAB:
 			get_viewport().set_input_as_handled()
 			_end_turn()
 			return
 	if event is InputEventMouseMotion:
 		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+
+func _steering_active() -> bool:
+	if state == GameState.VOLLEY:
+		return true
+	if state not in [GameState.PLANNING, GameState.REWARD]:
+		return false
+	# Bonus balls can outlive the last regular ball. The player can also
+	# steer for catch rewards while the reward panel is already visible.
+	for ball: Ball in get_tree().get_nodes_in_group("balls"):
+		if ball.launched and not ball.is_queued_for_deletion() and is_ancestor_of(ball):
+			return true
+	return false
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):

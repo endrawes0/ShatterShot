@@ -198,8 +198,21 @@ func _volley_input() -> void:
 	game.combat.reserve = 1
 	game._on_ball_lost(game.combat.active_balls[0])
 	_check(game.deck_button.get_focus_mode_with_override() == Control.FOCUS_NONE, "Reserve wait keeps the hand locked")
+	root.push_input(_key(KEY_LEFT))
 	game._forfeit_volley()
 	_check(second.has_focus(), "Returning to planning restores the saved card selection")
+	root.push_input(repeat_left)
+	_check(second.has_focus(), "Repeating the last steering key cannot move the next hand")
+	release = _key(KEY_LEFT)
+	release.pressed = false
+	root.push_input(release)
+	var bonus: Node = load("res://scenes/BounceBall.tscn").instantiate()
+	game.bricks_root.add_child(bonus)
+	bonus.setup(Color.WHITE, Vector2(0, 200))
+	root.push_input(_key(KEY_LEFT))
+	_check(second.has_focus(), "Steering for a surviving bonus ball leaves the hand alone")
+	bonus.queue_free()
+	root.push_input(release)
 	root.push_input(_key(KEY_LEFT))
 	_check(first.has_focus(), "Planning permits navigation again")
 
