@@ -32,7 +32,7 @@ var core_cluster_id: int = -1
 var core_locked: bool = false
 var suppress_curse_on_destroy: bool = false
 # Specials occupy the left badge. Moving rows and rotating rails are board rules.
-enum Special { NONE, EXPLOSIVE, LINKED, REINFORCEMENT }
+enum Special { NONE, EXPLOSIVE, LINKED, REINFORCEMENT, MOVING_LEFT, MOVING_RIGHT }
 var special: Special = Special.NONE
 var link: Node = null
 var link_color: Color = Color.WHITE
@@ -74,7 +74,7 @@ func apply_damage(amount: int) -> void:
 	apply_damage_with_overkill(amount)
 
 func apply_damage_with_overkill(amount: int, normal: Vector2 = Vector2.ZERO, ignore_shield: bool = false) -> int:
-	if hp <= 0:
+	if hp <= 0 or is_queued_for_deletion():
 		return 0
 	if is_armor_core and core_locked:
 		core_blocked_hit.emit(self)
@@ -152,6 +152,10 @@ func _draw_special() -> void:
 	indicators.draw_circle(center, radius, Color("10172d"))
 	var arm: float = radius * 0.64
 	match special:
+		Special.MOVING_LEFT, Special.MOVING_RIGHT:
+			var tip: Vector2 = Vector2.RIGHT * arm * (0.6 if special == Special.MOVING_RIGHT else -0.6)
+			for side: int in [-1, 1]:
+				indicators.draw_line(center - tip + Vector2.UP * arm * side, center + tip, Color("94edff"), 2)
 		Special.EXPLOSIVE:
 			for i: int in 4:
 				var axis: Vector2 = Vector2.RIGHT.rotated(i * PI / 4.0) * arm

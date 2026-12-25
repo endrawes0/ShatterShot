@@ -80,8 +80,10 @@ func _leviathan() -> void:
 	var other_x: float = second_row.position.x
 	board._physics_process(1.0)
 	_check(guard.position.x > start.x and second_row.position.x < other_x, "Rows counter-slide")
+	_check(guard.special == guard.Special.MOVING_RIGHT, "Drift arrow leads motion")
 	manager.drop_bricks_one_row(game.paddle.position.y - 48)
 	board._physics_process(2.0)
+	_check(guard.special == guard.Special.MOVING_LEFT, "Arrow flips on reversal")
 	_check(is_equal_approx(guard.position.y, start.y + 32), "Movement preserves boss descent")
 	guard.regen_on_drop = true
 	for i: int in 4:
@@ -135,9 +137,10 @@ func _elites() -> void:
 	manager.regen_bricks_on_drop()
 	_check(manager.bricks.size() == count + 1, "Only one reinforcement")
 	var guard: Node = manager.bricks.back()
+	var positions: Dictionary = {}
 	for brick: Node in manager.bricks:
-		if brick != guard:
-			_check(guard.position != brick.position, "Reserve has a free cell")
+		positions[brick.position] = true
+	_check(positions.size() == manager.bricks.size(), "Reserve has a free cell")
 	guard.apply_damage(999)
 	_check_threat()
 	await _practice("elite", 1, "elite_ring_pylons")

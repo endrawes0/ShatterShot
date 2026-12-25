@@ -22,6 +22,8 @@ var _bricks: Array[Node]
 var _pitch: Vector2
 var _guards: int
 var _drift: Dictionary[Node, Vector2] = {} # Resting x, signed amplitude
+var _forward: bool = true
+var _blast_grid: Dictionary[Vector2, Block] = {}
 var _clock: float = 0.0
 var _rail_index: int = 0
 var _relay: Block
@@ -81,6 +83,8 @@ func setup(config: EncounterConfig, bricks: Array[Node], pitch: Vector2, margin:
 func set_in_flight(active: bool) -> void:
 	if active and _intro:
 		_intro = false
+		if _pattern == "boss_act1":
+			_set_rails()
 		queue_redraw()
 	set_physics_process(active and not _bricks.is_empty() and (_pattern == "boss_act1" or not _drift.is_empty()))
 
@@ -96,6 +100,10 @@ func _physics_process(delta: float) -> void:
 			queue_redraw()
 	else:
 		var shift: float = sin(_clock * 1.45)
+		var forward: bool = cos(_clock * 1.45) > 0
+		if forward != _forward:
+			_forward = forward
+			_update_arrows()
 		for brick: Block in _drift:
 			var path: Vector2 = _drift[brick]
 			brick.position.x = path.x + shift * path.y
@@ -117,6 +125,13 @@ func _enable_drift() -> void:
 		brick.position.x -= bias
 		_drift[brick] = Vector2(brick.position.x, swing if row % 2 == 0 else -swing)
 
+	_update_arrows()
+
+func _update_arrows() -> void:
+	for brick: Block in _drift:
+		var right: bool = (_drift[brick].y > 0) == _forward
+		brick.set_special(Block.Special.MOVING_RIGHT if right else Block.Special.MOVING_LEFT)
+
 func _set_rails() -> void:
 	var side: String = RAILS[_rail_index]
 	for brick: Block in _bricks:
@@ -126,6 +141,9 @@ func _set_rails() -> void:
 		"EXPOSED" if side.is_empty() else "Shield " + side,
 		"EXPOSED" if next.is_empty() else "Shield " + next
 	]
+	if _intro:
+		detail = "Shields rotate every 2.5 s, then fall for one beat. " + detail
+	queue_redraw()
 
 func _place_fuses() -> void:
 	detail = "Orange sparks explode for 2 damage to neighboring bricks."
@@ -156,6 +174,7 @@ func _echo_hit(brick: Block) -> void:
 
 func on_removed(brick: Block) -> void:
 	_drift.erase(brick)
+	_blast_grid.erase(brick.position)
 	if brick == _relay:
 		_relay = null
 		detail = "Signal broken. No reinforcements."
@@ -169,11 +188,18 @@ func on_removed(brick: Block) -> void:
 		if not _echoing:
 			twin.apply_damage(1)
 	if brick.special == Block.Special.EXPLOSIVE:
-		# Death callbacks can synchronously erase neighbors, including other fuses.
-		for target: Block in _bricks.duplicate():
-			var distance: Vector2 = (target.position - brick.position).abs()
-			if distance.x <= _pitch.x and distance.y <= _pitch.y and not target.is_armor_core:
-				target.apply_damage(2)
+		# Fuse formations use a fixed lattice. Erase on death before cascading, so
+		# a chain does eight lookups per burst without copying a mutating array.
+		if _blast_grid.is_empty():
+			for target: Block in _bricks:
+				_blast_grid[target.position] = target
+		for dx: int in range(-1, 2):
+			for dy: int in range(-1, 2):
+				if dx == 0 and dy == 0:
+					continue
+				var target: Block = _blast_grid.get(brick.position + Vector2(dx, dy) * _pitch)
+				if target != null and not target.is_armor_core:
+					target.apply_damage(2)
 	if _bricks.is_empty():
 		set_physics_process(false)
 		hide()
@@ -231,6 +257,7 @@ func on_drop() -> void:
 	queue_redraw()
 
 func on_descent(margin: float) -> void:
+	_blast_grid.clear()
 	_banner_center.y = margin + _pitch.y * 0.45
 	queue_redraw()
 
