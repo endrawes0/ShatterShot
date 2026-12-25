@@ -208,7 +208,6 @@ var volley_damage_bonus: int = 0
 var volley_ball_bonus: int = 0
 var volley_ball_bonus_base: int = 0
 var volley_ball_reserve: int = 0
-var volley_piercing: bool = false
 var volley_ball_speed_multiplier: float = 1.0
 var reserve_launch_cooldown: float = 0.0
 var shop_discount_multiplier: float = 1.0
@@ -1168,7 +1167,6 @@ func _start_turn() -> void:
 	parry_wound_active = false
 	riposte_wound_active = false
 	_update_reserve_indicator()
-	volley_piercing = false
 	volley_ball_speed_multiplier = 1.0
 	_apply_paddle_buffs()
 	deck_manager.draw_cards(starting_hand_size)
@@ -1219,7 +1217,6 @@ func _spawn_volley_ball() -> void:
 	ball.add_to_group("volley_balls")
 	ball.paddle_path = NodePath("../Paddle")
 	ball.damage = 1 + volley_damage_bonus
-	ball.piercing = volley_piercing
 	var speed_multiplier: float = volley_ball_speed_multiplier
 	if encounter_speed_boost:
 		speed_multiplier *= 1.25
@@ -1250,8 +1247,8 @@ func _on_ball_lost(ball: Node) -> void:
 		return
 	encounter_manager.regen_bricks_on_drop()
 	if current_is_boss and encounter_manager:
-		encounter_manager.drop_bricks_one_row()
-		App.play_boss_drop_sfx(boss_drop_player)
+		if encounter_manager.drop_bricks_one_row(paddle.position.y + BALL_SPAWN_OFFSET.y - 16.0):
+			App.play_boss_drop_sfx(boss_drop_player)
 	if active_balls.is_empty():
 		if encounter_manager.check_victory():
 			_end_encounter()

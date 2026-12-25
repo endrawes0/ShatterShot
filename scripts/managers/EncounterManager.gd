@@ -20,6 +20,7 @@ var config_library: Array[EncounterConfig] = []
 var normal_variant_policy: VariantPolicy
 var elite_variant_policy: VariantPolicy
 var boss_variant_policy: VariantPolicy
+var bonus_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 func set_rng(rng_instance: RandomNumberGenerator) -> void:
@@ -28,6 +29,7 @@ func set_rng(rng_instance: RandomNumberGenerator) -> void:
 	else:
 		rng = RandomNumberGenerator.new()
 		rng.randomize()
+	bonus_rng.seed = rng.seed ^ 0x426F6E7573
 
 func _init() -> void:
 	normal_variant_policy = VariantPolicy.new()
@@ -149,6 +151,7 @@ func _spawn_brick(row: int, col: int, _rows: int, cols: int, hp_value: int, colo
 	var y: float = start_y + row * (brick_size.y + brick_gap.y) + brick_size.y * 0.5
 	if brick is Node2D:
 		brick.position = Vector2(x, y)
+	brick.bonus_rng = bonus_rng
 	brick.add_to_group("bricks")
 	bricks_root.add_child(brick)
 	_register_brick(brick)
@@ -381,8 +384,12 @@ func _on_core_blocked_hit(brick: Node) -> void:
 		if is_instance_valid(core) and core.has_method("restore_to_max"):
 			core.restore_to_max()
 
-func drop_bricks_one_row() -> void:
-	var drop: Vector2 = Vector2(0.0, brick_size.y + brick_gap.y)
-	for brick in get_bricks():
-		if brick is Node2D:
-			brick.position += drop
+func drop_bricks_one_row(bottom_limit: float) -> bool:
+	var distance: float = brick_size.y + brick_gap.y
+	var formation: Array[Node] = get_bricks()
+	for brick: Node in formation:
+		if brick.position.y + brick_size.y * 0.5 + distance >= bottom_limit:
+			return false
+	for brick: Node in formation:
+		brick.position.y += distance
+	return not formation.is_empty()

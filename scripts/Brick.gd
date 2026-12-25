@@ -26,6 +26,7 @@ var is_armor_core: bool = false
 var core_cluster_id: int = -1
 var core_locked: bool = false
 var suppress_curse_on_destroy: bool = false
+var bonus_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var particle_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 func _ready() -> void:
@@ -168,28 +169,13 @@ func _spawn_hit_particles(count: int) -> void:
 			particle.call("setup", rect.color, velocity)
 
 func _spawn_bounce_particle() -> void:
-	if rect == null:
+	if bonus_rng.randf() > 0.1:
 		return
-	if particle_rng.randf() > 0.1:
-		return
-	var parent_node := get_parent()
-	if parent_node == null:
-		return
-	var particle := BOUNCE_BALL_SCENE.instantiate()
-	if particle == null:
-		return
-	parent_node.add_child(particle)
-	if particle is Node2D:
-		var node: Node2D = particle as Node2D
-		node.global_position = global_position
-	if particle.has_method("setup"):
-		var velocity := Vector2(
-			particle_rng.randf_range(-160.0, 160.0),
-			particle_rng.randf_range(-420.0, -220.0)
-		)
-		particle.call("setup", rect.color, velocity)
-	if particle.has_method("set"):
-		particle.set("paddle_path_override", "Paddle")
+	var bonus: Node2D = BOUNCE_BALL_SCENE.instantiate()
+	get_parent().add_child(bonus)
+	bonus.global_position = global_position
+	var velocity: Vector2 = Vector2(bonus_rng.randf_range(-160.0, 160.0), bonus_rng.randf_range(-420.0, -220.0))
+	bonus.setup(rect.color, velocity)
 
 func _damage_particle_count(damage: int) -> int:
 	return clamp(3 + damage, 3, 18)

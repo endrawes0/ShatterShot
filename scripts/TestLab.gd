@@ -141,8 +141,6 @@ func _ready() -> void:
 				rng.randomize()
 				var velocity := Vector2(rng.randf_range(-160.0, 160.0), rng.randf_range(-420.0, -220.0))
 				bounce_ball.call("setup", Color(0.95, 0.85, 0.25), velocity)
-			if bounce_ball.has_method("set"):
-				bounce_ball.set("paddle_path_override", "Paddle")
 		)
 	)
 	_connect_button("DebugPanel/VBox/ButtonColumns/RightColumn/ClearBricks", func() -> void:

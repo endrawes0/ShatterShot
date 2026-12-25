@@ -1,4 +1,5 @@
 extends CharacterBody2D
+class_name Ball
 
 const BallModEffect = preload("res://scripts/ball_mods/BallModEffect.gd")
 const ExplosiveMod = preload("res://scripts/ball_mods/ExplosiveMod.gd")
@@ -20,7 +21,7 @@ signal caught(ball: Node)
 var launched: bool = false
 const OFFSET: Vector2 = Vector2(0, -32)
 var damage: int = 1
-var piercing: bool = false
+const MAX_CONTACTS: int = 6
 var base_damage: int = 1
 var ball_mod: String = ""
 var mod_effects: Dictionary = {}
@@ -53,46 +54,89 @@ func _physics_process(delta: float) -> void:
 		_ghost_last_pos = position
 		return
 
-	var collision: KinematicCollision2D = move_and_collide(velocity * delta)
-	if collision:
-		_play_bounce_sfx()
-		var collider: Object = collision.get_collider()
-		if collider and collider.is_in_group("bricks"):
-			if collider.has_method("apply_damage_with_overkill"):
-				var mod_effect: BallModEffect = active_mod_effect
-				var mod_context: Dictionary = {}
-				if mod_effect != null:
-					mod_context = mod_effect.on_before_damage(self, collider, collision)
-				var ignore_shield: bool = mod_effect != null and mod_effect.get_overkill_flag(self, collider, collision)
-				var remaining: int = collider.apply_damage_with_overkill(
-					damage,
-					collision.get_normal(),
-					ignore_shield
-				)
-				if mod_effect != null:
-					mod_effect.on_after_overkill(self, collider, collision, remaining, mod_context)
-				if remaining > 0:
-					damage = remaining
-				elif not piercing:
-					velocity = velocity.bounce(collision.get_normal())
-				velocity = velocity.normalized() * speed
-				return
-			elif collider.has_method("apply_damage"):
-				collider.apply_damage(damage)
-		if collider and collider.name == "Paddle":
-			_bounce_from_paddle(collider as Node2D)
-			emit_signal("caught", self)
-		elif not piercing:
-			velocity = velocity.bounce(collision.get_normal())
-
-	velocity = velocity.normalized() * speed
+	_move_ball(delta)
+	if is_queued_for_deletion():
+		return
 	_update_ghosts()
-	if position.y > App.get_layout_size().y + 40:
+	if velocity.y > 0.0 and position.y > App.get_layout_size().y + 40:
 		var mod_effect: BallModEffect = active_mod_effect
 		if mod_effect != null and mod_effect.on_ball_lost(self):
 			return
 		_reset()
 		emit_signal("lost", self)
+
+func _move_ball(delta: float) -> void:
+	var remaining_time: float = delta
+	var contacts: Array[PhysicsBody2D] = []
+	for iteration: int in MAX_CONTACTS:
+		var motion: Vector2 = velocity * remaining_time
+		if motion.is_zero_approx():
+			break
+		var hit: KinematicCollision2D = move_and_collide(motion)
+		if hit == null:
+			break
+		var body: PhysicsBody2D = hit.get_collider() as PhysicsBody2D
+		var normal: Vector2 = hit.get_normal()
+		remaining_time *= clampf(hit.get_remainder().length() / motion.length(), 0.0, 1.0)
+		if body == null:
+			break
+		if body.is_queued_for_deletion():
+			add_collision_exception_with(body)
+			continue
+		if body is Ball:
+			_resolve_pair(body, normal)
+			# Kinematic bodies move sequentially. Do not hit the other ball's
+			# stationary proxy again while consuming the rest of this motion.
+			add_collision_exception_with(body)
+			contacts.append(body)
+			continue
+		if velocity.dot(normal) >= 0.0:
+			break
+		_play_bounce_sfx()
+		if body.is_in_group("bricks"):
+			_hit_brick(body, hit)
+			if body.is_queued_for_deletion():
+				add_collision_exception_with(body)
+		elif body.name == "Paddle" and normal.y < 0.0 and velocity.y > 0.0:
+			_bounce_from_paddle(body)
+			caught.emit(self)
+		else:
+			velocity = velocity.bounce(normal)
+		if is_queued_for_deletion():
+			break
+	for body: PhysicsBody2D in contacts:
+		remove_collision_exception_with(body)
+
+func _resolve_pair(other: Ball, normal: Vector2) -> void:
+	# Exchange normal velocity only when closing, keeping each ball's speed buff.
+	var closing: float = (velocity - other.velocity).dot(normal)
+	if closing >= 0.0:
+		return
+	var outgoing: Vector2 = velocity - closing * normal
+	var other_outgoing: Vector2 = other.velocity + closing * normal
+	velocity = (normal if outgoing.is_zero_approx() else outgoing.normalized()) * speed
+	other.velocity = (-normal if other_outgoing.is_zero_approx() else other_outgoing.normalized()) * other.speed
+	# Normalizing unequal speeds can put a faster ball back on a closing path.
+	if (velocity - other.velocity).dot(normal) < 0.0:
+		if velocity.dot(normal) < 0.0:
+			velocity = velocity.bounce(normal)
+		if other.velocity.dot(normal) > 0.0:
+			other.velocity = other.velocity.bounce(normal)
+	_play_bounce_sfx()
+
+func _hit_brick(brick: PhysicsBody2D, hit: KinematicCollision2D) -> void:
+	var effect: BallModEffect = active_mod_effect
+	var context: Dictionary = {}
+	if effect != null:
+		context = effect.on_before_damage(self, brick, hit)
+	var ignore_shield: bool = effect != null and effect.get_overkill_flag(self, brick, hit)
+	var remaining: int = brick.apply_damage_with_overkill(damage, hit.get_normal(), ignore_shield)
+	if effect != null:
+		effect.on_after_overkill(self, brick, hit, remaining, context)
+	if remaining > 0:
+		damage = remaining
+	else:
+		velocity = velocity.bounce(hit.get_normal())
 
 func launch_with_angle(angle: float) -> void:
 	launched = true
@@ -107,10 +151,7 @@ func _bounce_from_paddle(paddle_node: Node2D) -> void:
 	var rel: float = (global_position.x - paddle_node.global_position.x) / max(1.0, half_width)
 	var angle: float = clamp(rel, -1.0, 1.0) * 0.9
 	damage = base_damage
-	var direction_y: float = -1.0
-	if global_position.y > paddle_node.global_position.y:
-		direction_y = 1.0
-	velocity = Vector2(angle, direction_y).normalized() * speed
+	velocity = Vector2(angle, -1.0).normalized() * speed
 
 func _reset() -> void:
 	launched = false
