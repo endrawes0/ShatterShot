@@ -99,6 +99,22 @@ func _physics() -> void:
 		b.queue_free()
 		await physics_frame
 
+	# Opposing vertical velocities exchange their normal components at 45 degrees.
+	var left: CharacterBody2D = load("res://scenes/Ball.tscn").instantiate()
+	var right: CharacterBody2D = load("res://scenes/Ball.tscn").instantiate()
+	root.add_child(left)
+	root.add_child(right)
+	left.velocity = Vector2.DOWN * left.speed
+	right.velocity = Vector2.UP * right.speed
+	left._resolve_pair(right, Vector2(1, -1).normalized())
+	_check(absf(left.velocity.y) < 0.001 and absf(right.velocity.y) < 0.001, "A pair can depart horizontally")
+	left._recover_stalled_path(1.0)
+	_check(absf(left.velocity.y) < 0.001, "Leave brief shallow shots alone")
+	left._recover_stalled_path(0.6)
+	_check(left.velocity.y > 0 and is_equal_approx(left.speed, left.velocity.length()), "Recover a stalled path at its own speed")
+	left.queue_free()
+	right.queue_free()
+
 func _variants() -> void:
 	var drops: Array = []
 	for vfx: bool in [true, false]:
@@ -269,6 +285,17 @@ func _shop() -> void:
 	game._enter_room("shop")
 	game.shop_manager._handle_shop_discount()
 	_check(game.run.gold == 750 and game.shop_manager.shop_discount_purchases == 5, "Run discount limit")
+
+	_check(game.shop_manager.get_reroll_price() == 12, "Rerolls respect discounts")
+	game.shop_manager._handle_shop_scribe()
+	game._reroll_shop_cards()
+	_check(game.shop_manager.get_card_offers().size() == 3, "Reroll preserves Scribe")
+	game._build_reward_buttons()
+	await _frames(2)
+	var offers: Array = []
+	for button: Button in game.reward_buttons.get_children():
+		offers.append(button.tooltip_text)
+	_check(offers.size() == 3 and offers[0] != offers[1] and offers[1] != offers[2] and offers[0] != offers[2], "Distinct rewards")
 
 func _unlocks() -> void:
 	await _fresh()

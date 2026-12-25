@@ -1330,7 +1330,12 @@ func _reset_deck_for_next_floor() -> void:
 func _build_reward_buttons() -> void:
 	if reward_manager == null:
 		return
-	reward_manager.build_card_rewards(Callable(self, "_pick_random_card"))
+	var choices: Array[String] = card_pool.duplicate()
+	reward_manager.build_card_rewards(func() -> String:
+		if choices.is_empty():
+			return ""
+		return choices.pop_at(run_rng.randi_range(0, choices.size() - 1))
+	)
 
 func _on_reward_selected(card_id: String) -> void:
 	if state != GameState.REWARD or not reward_panel.visible:
@@ -1452,7 +1457,7 @@ func _reroll_shop_cards() -> void:
 		_set_info_text("Not enough gold.")
 		return
 	_spend_gold(price)
-	shop_manager.reroll_offers(Callable(self, "_pick_random_card"))
+	shop_manager.reroll_offers(Callable(self, "_pick_random_card"), 2 + run.shop_entry_card_bonus)
 	_build_shop_card_buttons()
 	_update_labels()
 

@@ -124,7 +124,7 @@ func get_card_offers() -> Array[String]:
 
 func get_reroll_price() -> int:
 	var multiplier_value: float = pow(reroll_multiplier, reroll_count)
-	return int(round(float(reroll_base_price) * multiplier_value))
+	return _price(roundi(float(reroll_base_price) * multiplier_value))
 
 func _get_discount_remaining() -> int:
 	if shop_discount_max <= 0:
@@ -269,25 +269,24 @@ func _build_shop_mod_buttons() -> void:
 		var count: int = int(ball_mod_counts.get(mod_id, 0))
 		var mod: Dictionary = ball_mod_data[mod_id]
 		var shop_mod_id := mod_id
-		var shop_mod := mod
+		var cost: int = _price(mod["cost"])
 		var button := Button.new()
 		if count > 0:
-			button.text = "%s x%d (+1) (%dg)" % [mod["name"], count, mod["cost"]]
+			button.text = "%s x%d (+1) (%dg)" % [mod["name"], count, cost]
 		else:
-			button.text = "%s x0 (+1) (%dg)" % [mod["name"], mod["cost"]]
+			button.text = "%s x0 (+1) (%dg)" % [mod["name"], cost]
 		button.tooltip_text = mod["desc"]
 		if ball_mod_colors.has(mod_id):
 			button.self_modulate = ball_mod_colors[mod_id]
 		button.pressed.connect(func() -> void:
-			var cost: int = int(shop_mod["cost"])
 			if _game._can_afford(cost):
 				_game._spend_gold(cost)
 				var new_count: int = int(ball_mod_counts.get(shop_mod_id, 0)) + 1
 				ball_mod_counts[shop_mod_id] = new_count
-				_game._set_info_text("%s buff acquired." % shop_mod["name"])
+				_game._set_info_text("%s buff acquired." % mod["name"])
 				_game._refresh_mod_buttons()
 				_game._update_labels()
-				button.text = "%s x%d (+1) (%dg)" % [shop_mod["name"], new_count, shop_mod["cost"]]
+				button.text = "%s x%d (+1) (%dg)" % [mod["name"], new_count, cost]
 				purchase_completed.emit()
 			else:
 				_game._set_info_text("Not enough gold.")
@@ -314,7 +313,7 @@ func _get_reserve_remaining() -> int:
 func _get_entry_remaining() -> int:
 	if max_card_offers <= 0:
 		return 0
-	return max(0, max_card_offers - card_offers.size())
+	return maxi(0, max_card_offers - maxi(card_offers.size(), 2 + _game.run.shop_entry_card_bonus))
 
 func _handle_upgrade_hand() -> void:
 	if _is_hand_maxed():
@@ -380,7 +379,7 @@ func _handle_shop_discount() -> void:
 	)
 
 func _handle_shop_scribe() -> void:
-	if max_card_offers > 0 and card_offers.size() >= max_card_offers:
+	if max_card_offers > 0 and _get_entry_remaining() == 0:
 		_game._set_info_text("Shop has the max card offers.")
 		purchase_failed.emit("max_cards")
 		return

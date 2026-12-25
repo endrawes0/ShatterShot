@@ -32,6 +32,8 @@ var mod_colors: Dictionary = {}
 const MAX_GHOSTS: int = 16
 var _trail: Array[Vector3] = [] # Local x, y, and remaining lifetime.
 var _ghost_last_pos: Vector2 = Vector2.ZERO
+var _shallow_seconds: float = 0.0
+var _blocked_contacts: int = 0
 
 func _enter_tree() -> void:
 	add_to_group("balls")
@@ -50,6 +52,7 @@ func _physics_process(delta: float) -> void:
 	_move_ball(delta)
 	if is_queued_for_deletion():
 		return
+	_recover_stalled_path(delta)
 	_update_ghosts(delta)
 	if velocity.y > 0.0 and position.y > App.get_layout_size().y + 40:
 		var mod_effect: BallModEffect = active_mod_effect
@@ -57,6 +60,21 @@ func _physics_process(delta: float) -> void:
 			return
 		_reset()
 		emit_signal("lost", self)
+
+func _recover_stalled_path(delta: float) -> void:
+	# A glancing pair collision can leave a ball travelling sideways forever.
+	# Preserve shallow shots that are still crossing the board or dealing damage.
+	if absf(velocity.y) < speed * 0.025:
+		_shallow_seconds += delta
+	else:
+		_shallow_seconds = 0.0
+	if _shallow_seconds < 1.5 and _blocked_contacts < 12:
+		return
+	var x_sign: float = -1.0 if velocity.x < 0.0 else 1.0
+	velocity = Vector2(x_sign * maxf(absf(velocity.x), speed * 0.25),
+		maxf(absf(velocity.y), speed * 0.32)).normalized() * speed
+	_shallow_seconds = 0.0
+	_blocked_contacts = 0
 
 func _move_ball(delta: float) -> void:
 	var remaining_time: float = delta
@@ -91,6 +109,7 @@ func _move_ball(delta: float) -> void:
 			if body.is_queued_for_deletion():
 				add_collision_exception_with(body)
 		elif body.name == "Paddle" and normal.y < 0.0 and velocity.y > 0.0:
+			_blocked_contacts = 0
 			_bounce_from_paddle(body)
 			caught.emit(self)
 		else:
@@ -118,12 +137,18 @@ func _resolve_pair(other: Ball, normal: Vector2) -> void:
 	_play_bounce_sfx()
 
 func _hit_brick(brick: PhysicsBody2D, hit: KinematicCollision2D) -> void:
+	var prior_hp: int = brick.hp
 	var effect: BallModEffect = active_mod_effect
 	var context: Dictionary = {}
 	if effect != null:
 		context = effect.on_before_damage(self, brick, hit)
 	var ignore_shield: bool = effect != null and effect.get_overkill_flag(self, brick, hit)
 	var remaining: int = brick.apply_damage_with_overkill(damage, hit.get_normal(), ignore_shield)
+	if brick.hp < prior_hp:
+		_shallow_seconds = 0.0
+		_blocked_contacts = 0
+	else:
+		_blocked_contacts += 1
 	if effect != null:
 		effect.on_after_overkill(self, brick, hit, remaining, context)
 	if remaining > 0:
