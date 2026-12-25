@@ -256,7 +256,7 @@ func _show_menu_overlay() -> void:
 	menu_instance.visible = true
 	menu_instance.process_mode = Node.PROCESS_MODE_INHERIT
 	if run_instance and is_instance_valid(run_instance):
-		run_instance.visible = true
+		run_instance.visible = false
 		run_instance.process_mode = Node.PROCESS_MODE_DISABLED
 	if get_tree() and get_tree().root:
 		var root := get_tree().root

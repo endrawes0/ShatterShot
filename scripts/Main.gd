@@ -123,7 +123,8 @@ var run_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var run_seed: int = 0
 var outcome_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var map_preview_active: bool = false
-var map_preview_state: int = GameState.MAP
+var _covered_panel: Control
+var _layout_initialized: bool = false
 var treasure_reward_entries: Array[Dictionary] = []
 var test_lab_enabled: bool = false
 var test_lab_entry: bool = false
@@ -177,7 +178,8 @@ var shop_discount_max: int = 0
 var shop_entry_card_price: int = 0
 var shop_entry_card_count: int = 0
 
-var state: int = GameState.MAIN_MENU
+var state: int:
+	get: return state_manager.current_state()
 
 var max_hp: int = 150
 var hp: int = 150
@@ -213,10 +215,7 @@ var shop_discount_multiplier: float = 1.0
 var shop_entry_card_bonus: int = 0
 var parry_wound_active: bool = false
 var riposte_wound_active: bool = false
-var riposte_flyouts: Dictionary = {}
-enum ReturnPanel { NONE, MAP, REWARD, SHOP, GAMEOVER }
 
-var hud_layer_cache: int = 0
 
 var base_paddle_half_width: float = 50.0
 var paddle_buff_turns: int = 0
@@ -236,7 +235,6 @@ var encounter_speed_boost: bool = false
 var encounter_has_launched: bool = false
 var act_ball_speed_multiplier: float = 1.0
 var act_threat_multiplier: float = 1.0
-var deck_return_panel: int = ReturnPanel.NONE
 var deck_return_info: String = ""
 var volley_prompt_tween: Tween = null
 var volley_prompt_pulsing: bool = false
@@ -249,7 +247,6 @@ func _init() -> void:
 	add_child(state_manager)
 	state_manager.state_changed.connect(_on_state_changed)
 	state_manager.set_initial_state(GameState.MAIN_MENU)
-	state = state_manager.current_state()
 
 func _update_reserve_indicator() -> void:
 	if paddle and paddle.has_method("set_reserve_count"):
@@ -363,7 +360,6 @@ func _ready() -> void:
 				"hide_all_panels": Callable(self, "_hide_all_panels"),
 				"show_treasure_panel": Callable(self, "_show_treasure_panel"),
 				"show_single_panel": Callable(self, "_show_single_panel"),
-				"show_shop": Callable(self, "_show_shop"),
 				"transition_event": Callable(self, "_transition_event"),
 				"update_volley_prompt_visibility": Callable(self, "_update_volley_prompt_visibility"),
 				"clear_map_buttons": Callable(self, "_clear_map_buttons")
@@ -529,6 +525,8 @@ func _apply_act_config_to_encounter(config: EncounterConfig, is_elite: bool, is_
 func _get_encounter_gold_reward() -> int:
 	if active_act_config == null:
 		return 25
+	if current_is_boss:
+		return active_act_config.boss_gold_reward
 	if current_is_elite:
 		return active_act_config.elite_gold_reward
 	return active_act_config.combat_gold_reward
@@ -592,7 +590,10 @@ func _fit_to_viewport() -> void:
 	var size: Vector2 = App.get_layout_size()
 	_apply_world_offset(size)
 	_update_playfield_background(size)
-	paddle.position = Vector2(size.x * 0.5, size.y - 240.0)
+	if not _layout_initialized:
+		paddle.position.x = size.x * 0.5
+		_layout_initialized = true
+	paddle.position.y = size.y - 240.0
 	if paddle.has_method("set_locked_y"):
 		paddle.set_locked_y(paddle.position.y)
 	_update_volley_prompt_position()
@@ -612,29 +613,6 @@ func _fit_to_viewport() -> void:
 		top_shape.size = Vector2(size.x + 40.0, 20.0)
 	if top_wall:
 		top_wall.position = Vector2(size.x * 0.5, -10.0)
-	_center_bricks_in_viewport()
-
-func _center_bricks_in_viewport() -> void:
-	if bricks_root == null or bricks_root.get_child_count() == 0:
-		return
-	var half_w: float = brick_size.x * 0.5
-	var min_x: float = INF
-	var max_x: float = -INF
-	for brick in bricks_root.get_children():
-		if brick is Node2D:
-			var pos: Vector2 = (brick as Node2D).position
-			min_x = min(min_x, pos.x - half_w)
-			max_x = max(max_x, pos.x + half_w)
-	if min_x == INF or max_x == -INF:
-		return
-	var center_x: float = (min_x + max_x) * 0.5
-	var target_x: float = App.get_layout_size().x * 0.5
-	var offset_x: float = target_x - center_x
-	if absf(offset_x) < 0.5:
-		return
-	for brick in bricks_root.get_children():
-		if brick is Node2D:
-			(brick as Node2D).position.x += offset_x
 
 func _apply_world_offset(layout_size: Vector2) -> void:
 	var viewport_size: Vector2 = get_viewport_rect().size
@@ -699,6 +677,11 @@ func _actions_blocked() -> bool:
 	return _end_encounter_in_progress or map_preview_active or deck_panel.visible or unlock_manager.is_hand_interaction_locked()
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_TAB:
+		if state == GameState.PLANNING and not _actions_blocked():
+			get_viewport().set_input_as_handled()
+			_end_turn()
+			return
 	if event is InputEventMouseMotion:
 		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 
@@ -721,7 +704,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 	if event is InputEventKey and event.is_pressed() and not event.is_echo():
 		var key_event: InputEventKey = event
-		if key_event.keycode in [KEY_ENTER, KEY_KP_ENTER]:
+		if key_event.keycode in [KEY_ENTER, KEY_KP_ENTER] and not _actions_blocked():
 			if state == GameState.VOLLEY and active_balls.is_empty() and volley_ball_reserve > 0:
 				_prompt_forfeit_volley()
 			#early return for ENTER - regardless of context
@@ -732,35 +715,24 @@ func _unhandled_input(event: InputEvent) -> void:
 	if state == GameState.PLANNING and event.is_action_pressed("ui_accept"):
 		_transition_event("launch_volley")
 		get_viewport().set_input_as_handled()
-	if state == GameState.VOLLEY and event.is_action_pressed("ui_accept") and reserve_launch_cooldown <= 0.0:
+	elif state == GameState.VOLLEY and event.is_action_pressed("ui_accept") and reserve_launch_cooldown <= 0.0:
 		_launch_reserve_ball()
 		get_viewport().set_input_as_handled()
 	if state == GameState.PLANNING and event.is_action_pressed("ui_select"):
 		_end_turn()
 
 func _process(delta: float) -> void:
+	if map_preview_active or deck_panel.visible:
+		return
 	if reserve_launch_cooldown > 0.0:
 		reserve_launch_cooldown = max(0.0, reserve_launch_cooldown - delta)
-	if state == GameState.GAME_OVER and not _end_encounter_in_progress and encounter_manager and encounter_manager.check_victory():
-		_handle_gameover_victory()
 
 func _transition_event(event: String, context: Dictionary = {}) -> void:
 	var did_transition: bool = state_manager.transition_event(event, context)
 	if not did_transition:
 		push_warning("State transition '%s' not allowed from %s." % [event, str(state)])
 
-func _on_state_changed(prev_state: int, next_state: int, context: Dictionary) -> void:
-	_on_exit_state(prev_state, next_state, context)
-	state = next_state
-	_on_enter_state(next_state, prev_state, context)
-
-func _on_exit_state(_prev_state: int, _next_state: int, _context: Dictionary) -> void:
-	pass
-
-func _on_enter_state(next_state: int, _prev_state: int, context: Dictionary) -> void:
-	if context.get("resume", false):
-		_restore_panels_for_state(next_state)
-		return
+func _on_state_changed(_prev_state: int, next_state: int, context: Dictionary) -> void:
 	match next_state:
 		GameState.MAP:
 			_show_map()
@@ -806,7 +778,7 @@ func _on_enter_state(next_state: int, _prev_state: int, context: Dictionary) -> 
 			boss_context["is_elite"] = false
 			boss_context["is_boss"] = true
 			state_manager.transition_event("start_encounter", boss_context)
-func _start_run(event: String = "") -> void:
+func _start_run() -> void:
 	hp = max_hp
 	gold = 60
 	floor_index = 0
@@ -837,10 +809,7 @@ func _start_run(event: String = "") -> void:
 	if act_manager:
 		act_manager.refresh_limits(max_combat_floors)
 	_apply_act_limits()
-	var start_event: String = event
-	if start_event == "":
-		start_event = "start_test_lab" if test_lab_entry else "start_run"
-	_transition_event(start_event)
+	_transition_event("start_test_lab" if test_lab_entry else "start_run")
 
 func _restart_run_same_seed() -> void:
 	if practice_mode:
@@ -914,15 +883,39 @@ func _hide_all_panels() -> void:
 	_hide_outcome_overlays()
 	_update_volley_prompt_visibility()
 
+func _set_board_paused(paused: bool) -> void:
+	var mode: ProcessMode = PROCESS_MODE_DISABLED if paused else PROCESS_MODE_INHERIT
+	paddle.process_mode = mode
+	bricks_root.process_mode = mode
+	for ball: Node in active_balls:
+		ball.process_mode = mode
+
+func _open_preview() -> bool:
+	if _actions_blocked() or state in [GameState.GAME_OVER, GameState.VICTORY]:
+		return false
+	if act_transition_manager.current_step() in [ActTransitionManager.Step.REST, ActTransitionManager.Step.BUFF, ActTransitionManager.Step.TREASURE]:
+		return false
+	_covered_panel = null
+	for panel: Control in [map_panel, reward_panel, shop_panel, treasure_panel]:
+		if panel.visible:
+			_covered_panel = panel
+			break
+	_set_board_paused(true)
+	return true
+
+func _close_preview() -> void:
+	_show_single_panel(_covered_panel)
+	_covered_panel = null
+	_set_board_paused(false)
+	_update_volley_prompt_visibility()
+
 func _toggle_map_preview() -> void:
 	if map_preview_active:
 		map_preview_active = false
-		map_panel.visible = false
-		_restore_panels_for_state(map_preview_state)
-		return
-	map_preview_active = true
-	map_preview_state = state
-	_show_map_preview()
+		_close_preview()
+	elif state != GameState.MAP and not practice_mode and _open_preview():
+		map_preview_active = true
+		_show_map_preview()
 
 func _generate_floor_plan_if_needed() -> void:
 	if floor_plan_generator_config == null:
@@ -1059,28 +1052,6 @@ func _clear_map_buttons() -> void:
 	for child in map_buttons.get_children():
 		child.queue_free()
 
-func _restore_panels_for_state(target_state: int) -> void:
-	match target_state:
-		GameState.MAP:
-			_show_map()
-		GameState.SHOP:
-			_show_single_panel(shop_panel)
-		GameState.TREASURE:
-			_show_treasure_panel(false)
-		GameState.REWARD:
-			_show_reward_panel()
-		GameState.GAME_OVER, GameState.VICTORY:
-			_hide_all_panels()
-			if gameover_panel:
-				gameover_panel.visible = true
-			_hide_outcome_overlays()
-			if target_state == GameState.VICTORY and victory_overlay:
-				victory_overlay.visible = true
-			elif target_state == GameState.GAME_OVER and defeat_overlay:
-				defeat_overlay.visible = true
-		_:
-			_hide_all_panels()
-
 func _update_map_graph(choices: Array[Dictionary]) -> void:
 	if map_graph == null or not map_graph.has_method("set_plan"):
 		return
@@ -1208,7 +1179,6 @@ func _start_turn() -> void:
 	_update_volley_prompt_position()
 
 func _end_turn() -> void:
-	print("POTENTIAL DEAD CODE: _end_turn invoked")
 	if state != GameState.PLANNING:
 		return
 	_discard_hand()
@@ -1238,6 +1208,7 @@ func _launch_reserve_ball() -> void:
 		return
 	if volley_ball_reserve <= 0:
 		return
+	reserve_launch_cooldown = 0.1
 	volley_ball_reserve -= 1
 	_update_reserve_indicator()
 	_spawn_volley_ball()
@@ -1392,6 +1363,7 @@ func _confirm_forfeit_volley() -> void:
 	_forfeit_volley()
 
 func _apply_volley_threat() -> void:
+	_discard_hand()
 	var threat: int = 0
 	if encounter_manager:
 		threat = encounter_manager.calculate_threat(act_threat_multiplier)
@@ -1416,18 +1388,25 @@ func _on_ball_mod_consumed(mod_id: String) -> void:
 	_apply_ball_mod_to_active_balls()
 	_refresh_mod_buttons()
 
-func _end_encounter(win_event: String = "volley_win") -> void:
-	if _end_encounter_in_progress:
+func _end_encounter() -> void:
+	if _end_encounter_in_progress or post_clear_catch_active:
 		return
 	_end_encounter_in_progress = true
 	App.stop_combat_music()
 	_hide_all_panels()
 	post_clear_catch_active = true
+	var win_event: String = "volley_win"
+	if state == GameState.GAME_OVER:
+		win_event = "resurrect"
+		info_label.text = ""
+		_apply_victory_revive()
 	_reset_deck_for_next_floor()
 	if practice_mode:
 		_end_encounter_in_progress = false
 		App.end_run_to_menu()
 		return
+	gold += _get_encounter_gold_reward()
+	_update_labels()
 	if current_is_boss:
 		if map_manager != null and map_manager.has_acts():
 			var act_index: int = map_manager.get_active_act_index()
@@ -1456,7 +1435,6 @@ func _end_encounter(win_event: String = "volley_win") -> void:
 			_end_encounter_in_progress = false
 			_transition_event("victory")
 		return
-	gold += _get_encounter_gold_reward()
 	if state == GameState.PLANNING:
 		await _play_planning_victory_message(_get_planning_victory_message())
 	_end_encounter_in_progress = false
@@ -1481,13 +1459,6 @@ func _apply_victory_revive() -> void:
 	hp = min(max_hp, hp + VICTORY_REVIVE_HP_BONUS)
 	_update_labels()
 	_show_toast(VICTORY_REVIVE_TOAST, Color(1.0, 0.9, 0.2, 1.0), 2.0)
-
-func _handle_gameover_victory() -> void:
-	if gameover_panel:
-		gameover_panel.visible = false
-	info_label.text = ""
-	_apply_victory_revive()
-	_end_encounter("resurrect")
 
 func _create_toast(message: String, tint: Color, hold_duration: float) -> Dictionary:
 	if info_label == null or hud == null:
@@ -1529,9 +1500,6 @@ var _toast_runner_active: bool = false
 var _toast_next_token: int = 1
 
 func _enqueue_toast(message: String, tint: Color, hold_duration: float, token: int) -> void:
-	if message.strip_edges() == "":
-		toast_request_completed.emit(token)
-		return
 	if _toast_queue.size() >= MAX_TOAST_QUEUE:
 		var dropped: Dictionary = _toast_queue.pop_front()
 		if dropped.has("token"):
@@ -1566,12 +1534,13 @@ func _run_toast_queue() -> void:
 			float(entry.get("hold", 2.0))
 		)
 		if not toast_data.is_empty():
-			var tween := _animate_toast(toast_data)
-			await tween.finished
+			await _animate_toast(toast_data).finished
 		toast_request_completed.emit(token)
 	_toast_runner_active = false
 
 func _show_toast(message: String, tint: Color, hold_duration: float) -> void:
+	if message.strip_edges().is_empty():
+		return
 	var token: int = _toast_next_token
 	_toast_next_token += 1
 	_enqueue_toast(message, tint, hold_duration, token)
@@ -1626,7 +1595,6 @@ func _show_shop() -> void:
 		shop_leave_button.text = "Leave"
 	info_label.text = ""
 	if shop_manager:
-		shop_manager.reset_shop_limits()
 		shop_manager.reset_offers(Callable(self, "_pick_random_card"))
 		_configure_shop_manager()
 	_apply_shop_entry_bonus()
@@ -2116,19 +2084,7 @@ func _spawn_outcome_particles(color: Color, is_victory: bool, total: int = 1) ->
 			particle.call("setup", color, velocity)
 
 func _go_to_menu() -> void:
-	App.stop_combat_music()
-	App.stop_shop_music()
-	_hide_outcome_overlays()
-	if gameover_panel:
-		gameover_panel.visible = false
-	_hide_all_panels()
-	if hud:
-		hud.visible = false
-	if hand_bar:
-		hand_bar.visible = false
-	if mods_panel:
-		mods_panel.visible = false
-	App.show_menu()
+	App.end_run_to_menu()
 
 func apply_gameplay_settings() -> void:
 	var new_multiplier: float = App.get_paddle_speed_multiplier()
@@ -2145,25 +2101,11 @@ func apply_gameplay_settings() -> void:
 		paddle.speed = base_paddle_speed
 
 func on_menu_opened() -> void:
-	_transition_event("open_menu")
-	process_mode = Node.PROCESS_MODE_DISABLED
-	if hud:
-		hud_layer_cache = hud.layer
-		hud.layer = -5
-	for node in [paddle, bricks_root, playfield]:
-		if node:
-			node.visible = false
+	hud.visible = false
+	unlock_manager.flush_progress()
 
 func on_menu_closed() -> void:
-	if state == GameState.MAIN_MENU:
-		_transition_event("continue_run")
-	for node in [paddle, bricks_root, playfield, hud]:
-		if node:
-			node.visible = true
-	process_mode = Node.PROCESS_MODE_INHERIT
-	_fit_to_viewport()
-	if hud:
-		hud.layer = hud_layer_cache
+	hud.visible = true
 
 func _clear_active_balls() -> void:
 	for ball in active_balls:
@@ -2194,38 +2136,21 @@ func _on_bricks_root_child_entered_tree(node: Node) -> void:
 	if node.has_signal("caught") and not node.caught.is_connected(on_caught):
 		node.caught.connect(on_caught)
 
-func _on_brick_destroyed(_brick: Node) -> void:
+func _on_brick_destroyed(brick: Node2D) -> void:
+	# Resolve gameplay synchronously. A flyout can outlive the room it came from.
+	if brick.is_cursed and not brick.suppress_curse_on_destroy:
+		var target: Node2D = null
+		if not parry_wound_active:
+			deck_manager.add_card("wound")
+		elif riposte_wound_active:
+			target = _pick_random_brick() as Node2D
+			info_label.text = "Riposte deflects a wound."
+		else:
+			info_label.text = "Parry blocks a wound."
+		_spawn_wound_flyout(brick.global_position, parry_wound_active, target)
+		if target != null:
+			_apply_brick_damage_cap(target, 999)
 	_update_labels()
-	if _brick != null and _brick.has_method("get"):
-		if _brick.get("is_cursed"):
-			var suppress: bool = false
-			if _brick.has_method("get"):
-				suppress = bool(_brick.get("suppress_curse_on_destroy"))
-			if not suppress and parry_wound_active:
-				var riposte_target_id: int = -1
-				if riposte_wound_active:
-					var riposte_target: Node = _pick_random_brick()
-					if riposte_target != null and riposte_target is Node2D:
-						riposte_target_id = riposte_target.get_instance_id()
-					info_label.text = "Riposte deflects a wound."
-				else:
-					info_label.text = "Parry blocks a wound."
-				if _brick is Node2D:
-					_spawn_wound_flyout(
-						(_brick as Node2D).global_position,
-						true,
-						riposte_target_id
-					)
-				_update_labels()
-			elif not suppress:
-				if _brick is Node2D:
-					_spawn_wound_flyout(
-						(_brick as Node2D).global_position,
-						false,
-						-1,
-						Callable(self, "_add_wound_to_deck")
-					)
-				_update_labels()
 	if encounter_manager.check_victory():
 		_end_encounter()
 
@@ -2380,100 +2305,19 @@ func _update_labels() -> void:
 		max_floors
 	)
 
-func _spawn_wound_flyout(start_pos: Vector2, is_blocked: bool, reflect_target_id: int = -1, on_deck_arrive: Callable = Callable()) -> void:
+func _spawn_wound_flyout(start_pos: Vector2, is_blocked: bool, target: Node2D) -> void:
+	if not App.get_vfx_enabled():
+		return
 	var fly_icon: Sprite2D = _hud_icon(WOUND_ICON, start_pos, 26.0)
 	var deck_center: Vector2 = deck_stack.get_global_rect().get_center()
-	var tween := get_tree().create_tween()
+	var tween: Tween = fly_icon.create_tween()
 	tween.tween_property(fly_icon, "global_position", deck_center, 1.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	if is_blocked:
 		tween.tween_callback(_spawn_wound_block_shield)
-	if on_deck_arrive.is_valid():
-		tween.tween_callback(on_deck_arrive)
-	tween.tween_property(fly_icon, "scale", fly_icon.scale * 0.7, 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	if reflect_target_id != -1:
-		var fly_icon_id: int = fly_icon.get_instance_id()
-		tween.tween_callback(_start_riposte_reflect.bind(fly_icon_id, reflect_target_id, 2))
-		return
+	tween.tween_property(fly_icon, "scale", fly_icon.scale * 0.7, 0.25)
+	if target != null:
+		tween.tween_property(fly_icon, "global_position", target.global_position, 0.4).set_trans(Tween.TRANS_QUAD)
 	tween.tween_callback(fly_icon.queue_free)
-
-func _add_wound_to_deck() -> void:
-	deck_manager.add_card("wound")
-	_update_labels()
-
-func _start_riposte_reflect(fly_icon_id: int, target_id: int, retries_left: int) -> void:
-	var fly_icon: Object = instance_from_id(fly_icon_id)
-	if fly_icon == null or not is_instance_valid(fly_icon):
-		return
-	var target: Object = instance_from_id(target_id)
-	if target == null or not is_instance_valid(target):
-		_retarget_riposte_flyout(fly_icon_id, retries_left)
-		return
-	var target_node := target as Node
-	if target_node.has_signal("destroyed"):
-		target_node.destroyed.connect(
-			_on_riposte_target_destroyed.bind(fly_icon_id),
-			CONNECT_ONE_SHOT
-		)
-	var tween := get_tree().create_tween()
-	riposte_flyouts[fly_icon_id] = {
-		"retries_left": retries_left,
-		"tween": tween
-	}
-	var sprite: Sprite2D = fly_icon as Sprite2D
-	var target_node_2d: Node2D = target_node as Node2D
-	if sprite != null and target_node_2d != null:
-		var direction: Vector2 = target_node_2d.global_position - sprite.global_position
-		if direction.length_squared() > 0.0:
-			sprite.rotation = direction.angle() - PI * 0.5
-	tween.tween_property(
-		fly_icon as Object,
-		"global_position",
-		(target_node as Node2D).global_position,
-		0.6
-	).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tween.tween_callback(_resolve_riposte_hit.bind(fly_icon_id, target_id))
-
-func _on_riposte_target_destroyed(_brick: Node, fly_icon_id: int) -> void:
-	var retries_left: int = int(riposte_flyouts.get(fly_icon_id, {}).get("retries_left", 0))
-	_retarget_riposte_flyout(fly_icon_id, retries_left)
-
-func _retarget_riposte_flyout(fly_icon_id: int, retries_left: int) -> void:
-	var fly_icon: Object = instance_from_id(fly_icon_id)
-	if fly_icon == null or not is_instance_valid(fly_icon):
-		riposte_flyouts.erase(fly_icon_id)
-		return
-	if retries_left <= 0:
-		riposte_flyouts.erase(fly_icon_id)
-		(fly_icon as Node).queue_free()
-		return
-	var existing: Dictionary = riposte_flyouts.get(fly_icon_id, {})
-	var tween: Tween = existing.get("tween", null)
-	if tween != null and is_instance_valid(tween):
-		tween.kill()
-	var new_target: Node = _pick_random_brick()
-	if new_target == null or not (new_target is Node2D):
-		riposte_flyouts.erase(fly_icon_id)
-		(fly_icon as Node).queue_free()
-		return
-	riposte_flyouts[fly_icon_id] = {
-		"retries_left": retries_left - 1,
-		"tween": tween
-	}
-	_start_riposte_reflect(fly_icon_id, new_target.get_instance_id(), retries_left - 1)
-
-func _resolve_riposte_hit(fly_icon_id: int, target_id: int) -> void:
-	var fly_icon: Object = instance_from_id(fly_icon_id)
-	if fly_icon == null or not is_instance_valid(fly_icon):
-		riposte_flyouts.erase(fly_icon_id)
-		return
-	var target: Object = instance_from_id(target_id)
-	if target == null or not is_instance_valid(target):
-		var retries_left: int = int(riposte_flyouts.get(fly_icon_id, {}).get("retries_left", 0))
-		_retarget_riposte_flyout(fly_icon_id, retries_left)
-		return
-	_apply_brick_damage_cap(target as Node, 999)
-	riposte_flyouts.erase(fly_icon_id)
-	(fly_icon as Node).queue_free()
 
 func _spawn_wound_block_shield() -> void:
 	if hud == null or deck_stack == null:
@@ -2548,7 +2392,7 @@ func _show_single_panel(panel: Control) -> void:
 func _update_volley_prompt_visibility() -> void:
 	if volley_prompt_label == null:
 		return
-	var should_show: bool = state == GameState.PLANNING and not map_preview_active
+	var should_show: bool = state == GameState.PLANNING and not map_preview_active and not deck_panel.visible and not _end_encounter_in_progress
 	if should_show:
 		if not volley_prompt_pulsing:
 			_start_volley_prompt_pulse()
@@ -2599,55 +2443,50 @@ func _update_volley_prompt_position() -> void:
 	var target_y := paddle.global_position.y + VOLLEY_PROMPT_OFFSET_Y + START_PROMPT_EXTRA_OFFSET_Y
 	volley_prompt_label.global_position = Vector2(center_x - min_size.x * 0.5, target_y - min_size.y * 0.5)
 
-func _capture_deck_return_context() -> void:
-	deck_return_panel = ReturnPanel.NONE
-	if map_panel.visible:
-		deck_return_panel = ReturnPanel.MAP
-	elif reward_panel.visible:
-		deck_return_panel = ReturnPanel.REWARD
-	elif shop_panel.visible:
-		deck_return_panel = ReturnPanel.SHOP
-	elif gameover_panel.visible:
-		deck_return_panel = ReturnPanel.GAMEOVER
-	deck_return_info = info_label.text
-
 func _show_deck_panel() -> void:
-	if state == GameState.GAME_OVER or state == GameState.VICTORY:
+	if not _open_preview():
 		return
-	_capture_deck_return_context()
+	deck_return_info = info_label.text
 	_show_single_panel(deck_panel)
+	_update_volley_prompt_visibility()
 	info_label.text = "Draw pile contents."
 	hud_controller.populate_card_container(deck_list, deck_manager.draw_pile, Callable(), false, 4)
 
 func _show_discard_panel() -> void:
-	if state == GameState.GAME_OVER or state == GameState.VICTORY:
+	if not _open_preview():
 		return
-	_capture_deck_return_context()
+	deck_return_info = info_label.text
 	_show_single_panel(deck_panel)
+	_update_volley_prompt_visibility()
 	info_label.text = "Discard contents."
 	hud_controller.populate_card_container(deck_list, deck_manager.discard_pile, Callable(), false, 5)
 
 func _show_remove_card_panel() -> void:
-	if state == GameState.GAME_OVER or state == GameState.VICTORY:
+	if not _open_preview():
 		return
-	_capture_deck_return_context()
+	deck_return_info = info_label.text
 	_show_single_panel(deck_panel)
+	_update_volley_prompt_visibility()
 	info_label.text = "Choose a card to remove."
 	hud_controller.populate_card_container(deck_list, deck_manager.deck, Callable(self, "_on_remove_card_selected"), false, 5)
 
 func _show_add_card_to_hand_panel() -> void:
-	if state == GameState.GAME_OVER or state == GameState.VICTORY:
+	if not _open_preview():
 		return
-	_capture_deck_return_context()
+	deck_return_info = info_label.text
 	_show_single_panel(deck_panel)
+	_update_volley_prompt_visibility()
 	info_label.text = "Choose a card to add to hand."
 	var card_ids: Array = card_data.keys()
 	card_ids.sort()
 	hud_controller.populate_card_container(deck_list, card_ids, Callable(self, "_on_add_card_to_hand_selected"), false, 5)
 
 func _on_remove_card_selected(instance_id: int) -> void:
-	var card_id: String = deck_manager.get_card_id_for_instance(instance_id)
-	deck_manager.remove_card_instance_from_all(instance_id, true)
+	if not deck_panel.visible or _covered_panel != shop_panel:
+		return
+	var card_id: String = shop_manager.confirm_removal(deck_manager, instance_id)
+	if card_id.is_empty():
+		return
 	_refresh_hand()
 	var card_name: String = card_data.get(card_id, {}).get("name", card_id)
 	deck_return_info = "Removed %s." % card_name
@@ -2666,17 +2505,8 @@ func _on_add_card_to_hand_selected(card_id: String) -> void:
 	_close_deck_panel()
 
 func _close_deck_panel() -> void:
-	_hide_all_panels()
-	match deck_return_panel:
-		ReturnPanel.MAP:
-			map_panel.visible = true
-		ReturnPanel.REWARD:
-			reward_panel.visible = true
-		ReturnPanel.SHOP:
-			shop_panel.visible = true
-			_update_labels()
-		ReturnPanel.GAMEOVER:
-			gameover_panel.visible = true
-		_:
-			pass
+	if not deck_panel.visible:
+		return
+	_close_preview()
+	_update_labels()
 	info_label.text = deck_return_info

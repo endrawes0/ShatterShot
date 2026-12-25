@@ -20,7 +20,6 @@ var _update_labels: Callable = Callable()
 var _hide_all_panels: Callable = Callable()
 var _show_treasure_panel: Callable = Callable()
 var _show_single_panel: Callable = Callable()
-var _show_shop: Callable = Callable()
 var _transition_event: Callable = Callable()
 var _update_volley_prompt_visibility: Callable = Callable()
 var _clear_map_buttons: Callable = Callable()
@@ -66,7 +65,6 @@ func setup(
 	_hide_all_panels = hooks.get("hide_all_panels", Callable())
 	_show_treasure_panel = hooks.get("show_treasure_panel", Callable())
 	_show_single_panel = hooks.get("show_single_panel", Callable())
-	_show_shop = hooks.get("show_shop", Callable())
 	_transition_event = hooks.get("transition_event", Callable())
 	_update_volley_prompt_visibility = hooks.get("update_volley_prompt_visibility", Callable())
 	_clear_map_buttons = hooks.get("clear_map_buttons", Callable())
@@ -271,6 +269,8 @@ func _show_buff_choice() -> void:
 		var button := Button.new()
 		button.text = text
 		button.pressed.connect(func() -> void:
+			if _step != Step.BUFF:
+				return
 			_apply_buff(buff_id)
 			if _update_labels.is_valid():
 				_update_labels.call()
@@ -315,7 +315,7 @@ func _run_rest_transition() -> void:
 	if _update_labels.is_valid():
 		_update_labels.call()
 
-	await get_tree().create_timer(pause_seconds).timeout
+	await create_tween().tween_interval(pause_seconds).finished
 
 	if not _next_plan.is_empty():
 		_show_map_preview_from_plan(_next_plan)
@@ -328,12 +328,7 @@ func _run_rest_transition() -> void:
 	_enter_shop_step()
 
 func _enter_shop_step() -> void:
-	if _main != null and _main.get("state_manager") != null:
-		var state_manager: Object = _main.get("state_manager")
-		if state_manager != null and state_manager.has_method("transition_to"):
-			state_manager.transition_to(int(StateManager.GameState.SHOP))
-	if _show_shop.is_valid():
-		_show_shop.call()
+	_transition_event.call("enter_room_shop")
 	if _shop_label != null:
 		_shop_label.text = "Act Rewards: Shop"
 	if _shop_info_label != null:

@@ -93,13 +93,6 @@ func bind_run_context(
 	_refresh_hand = refresh_hand
 	_is_planning = is_planning
 
-func update_card_context(card_data: Dictionary, card_pool: Array[String]) -> void:
-	_card_data = card_data
-	_card_pool = card_pool
-
-func is_unlock_sequence_active() -> bool:
-	return _unlock_sequence_active
-
 func is_hand_interaction_locked() -> bool:
 	return _hand_interaction_locked
 

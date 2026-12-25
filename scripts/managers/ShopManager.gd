@@ -94,8 +94,17 @@ func configure(config: Dictionary) -> void:
 func set_callbacks(callbacks_map: Dictionary) -> void:
 	callbacks = callbacks_map
 
-func reset_shop_limits() -> void:
-	shop_discount_purchases = 0
+func confirm_removal(deck: DeckManager, instance_id: int) -> String:
+	if not _call_can_afford(remove_price):
+		return ""
+	for card: Dictionary in deck.deck:
+		if card.id == instance_id:
+			deck.remove_card_instance_from_all(instance_id)
+			_call_spend_gold(remove_price)
+			_call_update_labels()
+			purchase_completed.emit()
+			return card.card_id
+	return ""
 
 func reset_offers(pick_card: Callable, offer_count: int = 2) -> void:
 	reroll_count = 0
@@ -165,10 +174,7 @@ func build_shop_card_buttons() -> void:
 	remove.pressed.connect(func() -> void:
 		var deck_size: int = _call_get_deck_size()
 		if _call_can_afford(remove_price) and deck_size > 0:
-			_call_spend_gold(remove_price)
-			_call_update_labels()
 			_call_show_remove_panel()
-			purchase_completed.emit()
 		else:
 			_call_set_info("Cannot remove.")
 			purchase_failed.emit("remove")
