@@ -142,7 +142,6 @@ var act_transition_manager: ActTransitionManager
 var balance_data: BalanceData
 var card_effect_registry: CardEffectRegistry
 
-var _map_label_override_act_index: int = -1
 
 var card_data: Dictionary = {}
 var card_pool: Array[String] = []
@@ -176,9 +175,6 @@ var paddle_speed_setting_multiplier: float = 1.0
 var paddle_speed_buff_turns: int = 0
 var paddle_speed_multiplier: float = 1.3
 
-var encounter_hp: int = 1
-var encounter_rows: int = 4
-var encounter_cols: int = 8
 var current_is_boss: bool = false
 var current_is_elite: bool = false
 var current_pattern: String = "grid"
@@ -201,7 +197,6 @@ func _init() -> void:
 	combat.mod_consumed.connect(_on_ball_mod_consumed)
 	add_child(state_manager)
 	state_manager.state_changed.connect(_on_state_changed)
-	state_manager.set_initial_state(GameState.MAIN_MENU)
 
 func _update_reserve_indicator() -> void:
 	if paddle and paddle.has_method("set_reserve_count"):
@@ -558,7 +553,8 @@ func _set_hud_tooltips() -> void:
 	info_label.tooltip_text = "Status and prompts for the current room."
 
 func _actions_blocked() -> bool:
-	return _end_encounter_in_progress or map_preview_active or deck_panel.visible or unlock_manager.is_hand_interaction_locked()
+	return (_end_encounter_in_progress or map_preview_active or deck_panel.visible
+		or unlock_manager.is_hand_interaction_locked() or forfeit_dialog.visible)
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_TAB:
@@ -661,7 +657,7 @@ func _start_run() -> void:
 	if act_manager:
 		act_manager.refresh_limits(max_combat_floors)
 	_apply_act_limits()
-	_transition_event("start_test_lab" if test_lab_entry else "start_run")
+	_transition_event("start_run")
 
 func _restart_run_same_seed() -> void:
 	if practice_mode:
@@ -673,7 +669,6 @@ func _show_map() -> void:
 	if act_transition_manager != null and act_transition_manager.has_pending():
 		if act_transition_manager.maybe_start_sequence():
 			return
-	_map_label_override_act_index = -1
 	App.stop_shop_music()
 	var rest_active: bool = App.is_rest_music_active()
 	if not rest_active:
@@ -700,9 +695,7 @@ func _update_map_label() -> void:
 		return
 	if map_manager != null and map_manager.has_acts():
 		var act_number: int = map_manager.get_active_act_index() + 1
-		var override_index: int = _map_label_override_act_index
-		if act_transition_manager != null:
-			override_index = max(override_index, act_transition_manager.map_label_override_act_index())
+		var override_index: int = act_transition_manager.map_label_override_act_index()
 		if override_index >= 0:
 			act_number = override_index + 1
 		map_label.text = "Act %d Map" % act_number
@@ -710,11 +703,15 @@ func _update_map_label() -> void:
 		map_label.text = "Map"
 
 func _on_treasure_continue_pressed() -> void:
+	if not treasure_panel.visible:
+		return
 	if act_transition_manager != null and act_transition_manager.handle_treasure_continue():
 		return
 	_go_to_map()
 
 func _on_shop_leave_pressed() -> void:
+	if state != GameState.SHOP or not shop_panel.visible:
+		return
 	if act_transition_manager != null and act_transition_manager.handle_shop_continue():
 		return
 	_go_to_map()
@@ -824,6 +821,8 @@ func _build_map_buttons() -> Array[Dictionary]:
 		button.text = map_manager.room_label(selected_room_type)
 		button.focus_mode = Control.FOCUS_ALL
 		button.pressed.connect(func() -> void:
+			if state != GameState.MAP or not map_panel.visible or button.is_queued_for_deletion():
+				return
 			map_manager.advance_to_room(selected_room_id)
 			_enter_room(selected_room_type)
 		)
@@ -832,7 +831,7 @@ func _build_map_buttons() -> Array[Dictionary]:
 	return choices
 
 func _on_map_room_selected(room_id: String) -> void:
-	if state != GameState.MAP or map_preview_active:
+	if state != GameState.MAP or map_preview_active or not map_panel.visible:
 		return
 	for button: Button in map_buttons.get_children():
 		if not button.is_queued_for_deletion() and button.get_meta("room_id", "") == room_id:
@@ -994,9 +993,6 @@ func _begin_encounter(is_elite: bool, is_boss: bool) -> void:
 		config.pattern_id = _practice_layout_id
 	current_pattern = config.pattern_id
 	encounter_speed_boost = config.speed_boost
-	encounter_rows = config.rows
-	encounter_cols = config.cols
-	encounter_hp = config.base_hp
 	if encounter_speed_boost and not is_boss:
 		info_label.text = "Volley Mod: Speed Boost."
 	encounter_manager.start_encounter(config, Callable(self, "_on_brick_destroyed"), Callable(self, "_on_brick_damaged"))
@@ -1021,7 +1017,7 @@ func _start_turn() -> void:
 	_update_volley_prompt_position()
 
 func _end_turn() -> void:
-	if state != GameState.PLANNING:
+	if state != GameState.PLANNING or _actions_blocked():
 		return
 	_discard_hand()
 	var incoming: int = run.apply_threat(encounter_manager.calculate_threat(act_threat_multiplier))
@@ -1032,6 +1028,7 @@ func _end_turn() -> void:
 	_start_turn()
 
 func _launch_volley() -> void:
+	_refresh_hand()
 	encounter_has_launched = true
 	App.stop_menu_music()
 	App.start_combat_music()
@@ -1197,6 +1194,7 @@ func _end_encounter() -> void:
 	if _end_encounter_in_progress or post_clear_catch_active:
 		return
 	_end_encounter_in_progress = true
+	forfeit_dialog.hide()
 	App.stop_combat_music()
 	_hide_all_panels()
 	post_clear_catch_active = true
@@ -1331,8 +1329,20 @@ func _build_reward_buttons() -> void:
 	reward_manager.build_card_rewards(Callable(self, "_pick_random_card"))
 
 func _on_reward_selected(card_id: String) -> void:
+	if state != GameState.REWARD or not reward_panel.visible:
+		return
 	_add_card_to_deck(card_id)
 	_go_to_map()
+
+func test_lab_jump(target: int) -> void:
+	if not test_lab_enabled or _actions_blocked() or act_transition_manager.current_step() != ActTransitionManager.Step.NONE:
+		return
+	if target == state:
+		return
+	_clear_active_balls()
+	encounter_manager.clear_bricks()
+	post_clear_catch_active = false
+	state_manager.transition_to(target)
 
 func test_lab_pass_level() -> void:
 	if _end_encounter_in_progress or state not in [GameState.PLANNING, GameState.VOLLEY, GameState.GAME_OVER]:
@@ -1525,6 +1535,7 @@ func _show_game_over() -> void:
 	App.stop_rest_music()
 	App.notify_run_completed()
 	_clear_active_balls()
+	_update_labels()
 	_hide_all_panels()
 	gameover_panel.visible = true
 	gameover_label.text = "Game Over"
@@ -1658,6 +1669,7 @@ func _show_victory() -> void:
 	App.stop_combat_music()
 	App.notify_run_completed()
 	_clear_active_balls()
+	_update_labels()
 	_hide_all_panels()
 	gameover_panel.visible = true
 	gameover_label.text = "Victory! You beat Shatter Shot! Thank you for playing."
@@ -1848,6 +1860,8 @@ func _play_card(instance_id: int) -> void:
 		return
 	run.energy -= cost
 	var should_discard: bool = _apply_card_effect(card_id, instance_id)
+	if is_queued_for_deletion():
+		return
 	if unlock_manager != null:
 		var newly_unlocked: Array[String] = unlock_manager.record_card_played(card_id)
 		if not newly_unlocked.is_empty():

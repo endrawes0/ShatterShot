@@ -49,6 +49,7 @@ func handle_treasure_continue() -> bool:
 	if _step != Step.TREASURE:
 		return false
 	_step = Step.REST
+	_main.treasure_continue_button.visible = false
 	call_deferred("_run_rest_transition")
 	return true
 

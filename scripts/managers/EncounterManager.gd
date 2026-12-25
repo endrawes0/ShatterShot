@@ -181,17 +181,14 @@ func _register_brick(brick: Node) -> void:
 	bricks.append(brick)
 	_threat += brick.hp
 	brick.threat_changed.connect(_on_threat_changed)
-	if brick.has_signal("destroyed"):
-		brick.destroyed.connect(_on_brick_removed)
-	if brick.has_signal("core_blocked_hit"):
-		brick.core_blocked_hit.connect(_on_core_blocked_hit)
+	brick.destroyed.connect(_on_brick_removed)
+	brick.core_blocked_hit.connect(_on_core_blocked_hit)
 
 func _on_brick_removed(brick: Node) -> void:
 	bricks.erase(brick)
-	if brick != null and brick.has_method("get"):
-		var cluster_id: int = int(brick.get("core_cluster_id"))
-		if cluster_id >= 0:
-			_unregister_cluster_brick(brick, cluster_id)
+	brick.threat_changed.disconnect(_on_threat_changed)
+	if brick.core_cluster_id >= 0:
+		_unregister_cluster_brick(brick, brick.core_cluster_id)
 
 func _pick_pattern(floor_index: int, is_elite: bool, is_boss: bool) -> String:
 	if is_boss:

@@ -87,9 +87,6 @@ func _update_label() -> void:
 	if hp_label != null:
 		hp_label.text = "%d" % hp
 
-func get_threat() -> int:
-	return max(0, hp)
-
 func on_ball_drop() -> void:
 	if regen_on_drop and hp > 0:
 		hp += regen_amount

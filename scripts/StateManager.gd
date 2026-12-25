@@ -5,8 +5,6 @@ signal state_changed(prev_state: int, next_state: int, context: Dictionary)
 
 enum GameState {
 	MAIN_MENU,
-	SETTINGS,
-	HOW_TO_PLAY,
 	MAP,
 	ENCOUNTER_COMBAT,
 	ENCOUNTER_ELITE,
@@ -23,16 +21,7 @@ enum GameState {
 
 const ALLOWED_TRANSITIONS: Dictionary = {
 	GameState.MAIN_MENU: {
-		"start_run": GameState.MAP,
-		"start_test_lab": GameState.MAP,
-		"open_settings": GameState.SETTINGS,
-		"open_how_to_play": GameState.HOW_TO_PLAY
-	},
-	GameState.SETTINGS: {
-		"close_settings": GameState.MAIN_MENU
-	},
-	GameState.HOW_TO_PLAY: {
-		"close_how_to_play": GameState.MAIN_MENU
+		"start_run": GameState.MAP
 	},
 	GameState.MAP: {
 		"enter_room_combat": GameState.ENCOUNTER_COMBAT,
@@ -80,18 +69,11 @@ const ALLOWED_TRANSITIONS: Dictionary = {
 	GameState.GAME_OVER: {
 		"advance_act": GameState.MAP,
 		"resurrect": GameState.REWARD,
-		"victory": GameState.VICTORY,
-		"restart_run": GameState.MAP
-	},
-	GameState.VICTORY: {
-		"restart_run": GameState.MAP
+		"victory": GameState.VICTORY
 	}
 }
 
 var _state: int = GameState.MAIN_MENU
-
-func set_initial_state(state: int) -> void:
-	_state = state
 
 func current_state() -> int:
 	return _state

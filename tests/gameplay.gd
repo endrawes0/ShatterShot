@@ -44,12 +44,19 @@ func _run() -> void:
 	app = root.get_node("App")
 	app.show_menu()
 	await _physics()
+	await _variants()
 	await _turns()
 	await _overlays()
 	await _shop()
 	await _unlocks()
 	await _late_clear()
 	await _route()
+	app.show_test_lab()
+	game = app.run_instance
+	game.test_lab_jump(Phase.ENCOUNTER_ELITE)
+	_check(game.state == Phase.PLANNING and game.current_is_elite, "Test lab enters elite")
+	game.test_lab_jump(Phase.SHOP)
+	_check(game.state == Phase.SHOP and game.encounter_manager.calculate_threat() == 0, "Test lab clears combat before shop")
 	app.start_practice("boss", 3, "boss_act3", 5)
 	await _frames(3)
 	game = app.run_instance
@@ -90,6 +97,55 @@ func _physics() -> void:
 		a.queue_free()
 		b.queue_free()
 		await physics_frame
+
+func _variants() -> void:
+	var drops: Array = []
+	for vfx: bool in [true, false]:
+		app.set_vfx_enabled(vfx)
+		await _fresh()
+		var manager: Node = game.encounter_manager
+		var target: Node = manager.bricks[0]
+		target.setup(3, Color.WHITE, {"shielded_sides": ["left"], "regen_on_drop": true})
+		var before: int = manager.calculate_threat()
+		target.apply_damage_with_overkill(1, Vector2.LEFT)
+		_check(manager.calculate_threat() == before, "Shield prevents damage")
+		target.apply_damage(1)
+		_check(manager.calculate_threat() == before - 1, "Threat tracks damage")
+		target.on_ball_drop()
+		_check(manager.calculate_threat() == before, "Threat tracks regeneration")
+		game._transition_event("launch_volley")
+		_clear()
+		var spawned: Array = []
+		for bonus: Node in get_nodes_in_group("bounce_balls"):
+			spawned.append([bonus.position, bonus.velocity])
+		drops.append(spawned)
+	_check(not drops[0].is_empty() and drops[0] == drops[1], "Cosmetic settings leave seeded drops unchanged")
+	app.set_vfx_enabled(true)
+	await _fresh()
+	var bonus: CharacterBody2D = load("res://scenes/BounceBall.tscn").instantiate()
+	game.bricks_root.add_child(bonus)
+	bonus.position = game.paddle.position + Vector2.DOWN * 24
+	bonus.setup(Color.WHITE, Vector2.UP * 320)
+	var catches: Array = []
+	bonus.caught.connect(func(_ball: Node) -> void: catches.append(true))
+	await _frames(5)
+	_check(catches.is_empty() and bonus.velocity.y > 0, "No underside catches")
+	bonus.position = game.paddle.position + Vector2.UP * 24
+	bonus.velocity = Vector2.DOWN * 320
+	await _frames(5)
+	_check(catches.size() == 1 and bonus.velocity.y < 0, "Single catch on paddle surface")
+	await _fresh()
+	var cursed: Node = game.encounter_manager.bricks[0]
+	cursed.is_cursed = true
+	game.parry_wound_active = true
+	game.riposte_wound_active = true
+	var count: int = game.encounter_manager.bricks.size()
+	cursed.apply_damage(999)
+	_check(game.encounter_manager.bricks.size() <= count - 2 and game.deck_manager.deck.size() == 10, "Immediate Riposte")
+	await _fresh()
+	count = game.encounter_manager.bricks.size()
+	await _frames(125)
+	_check(game.encounter_manager.bricks.size() == count, "No delayed damage in the next run")
 
 func _turns() -> void:
 	await _fresh()

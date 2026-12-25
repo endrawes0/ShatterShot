@@ -19,39 +19,39 @@ func _ready() -> void:
 	_connect_button("DebugPanel/VBox/ButtonColumns/LeftColumn/StartCombat", func() -> void:
 		_with_main(func(main_node: Node) -> void:
 			main_node.run.floor_index = 1
-			main_node._start_encounter(false)
+			main_node.test_lab_jump(StateManager.GameState.ENCOUNTER_COMBAT)
 		)
 	)
 	_connect_button("DebugPanel/VBox/ButtonColumns/LeftColumn/StartElite", func() -> void:
 		_with_main(func(main_node: Node) -> void:
 			main_node.run.floor_index = 1
-			main_node._start_encounter(true)
+			main_node.test_lab_jump(StateManager.GameState.ENCOUNTER_ELITE)
 		)
 	)
 	_connect_button("DebugPanel/VBox/ButtonColumns/LeftColumn/StartBoss", func() -> void:
 		_with_main(func(main_node: Node) -> void:
 			main_node.run.floor_index = 1
-			main_node._start_boss()
+			main_node.test_lab_jump(StateManager.GameState.ENCOUNTER_BOSS)
 		)
 	)
 	_connect_button("DebugPanel/VBox/ButtonColumns/LeftColumn/ShowMap", func() -> void:
 		_with_main(func(main_node: Node) -> void:
-			main_node._show_map()
+			main_node.test_lab_jump(StateManager.GameState.MAP)
 		)
 	)
 	_connect_button("DebugPanel/VBox/ButtonColumns/LeftColumn/ShowShop", func() -> void:
 		_with_main(func(main_node: Node) -> void:
-			main_node._show_shop()
+			main_node.test_lab_jump(StateManager.GameState.SHOP)
 		)
 	)
 	_connect_button("DebugPanel/VBox/ButtonColumns/LeftColumn/ShowVictory", func() -> void:
 		_with_main(func(main_node: Node) -> void:
-			main_node._show_victory()
+			main_node.test_lab_jump(StateManager.GameState.VICTORY)
 		)
 	)
 	_connect_button("DebugPanel/VBox/ButtonColumns/LeftColumn/ShowDefeat", func() -> void:
 		_with_main(func(main_node: Node) -> void:
-			main_node._show_game_over()
+			main_node.test_lab_jump(StateManager.GameState.GAME_OVER)
 		)
 	)
 	_connect_button("DebugPanel/VBox/ButtonColumns/LeftColumn/AddGold", func() -> void:
@@ -190,11 +190,7 @@ func _layout_toggle_button() -> void:
 	toggle_button.position = Vector2(size.x - min_size.x - padding.x, padding.y)
 
 func _resolve_main() -> Node:
-	var current := get_tree().current_scene
-	if current != null and current.has_method("_start_encounter"):
-		return current
-	var fallback := get_tree().root.find_child("Main", true, false)
-	return fallback if fallback != null and fallback.has_method("_start_encounter") else null
+	return App.run_instance
 
 func _with_main(action: Callable) -> void:
 	if main == null or not is_instance_valid(main):
