@@ -26,6 +26,12 @@ static var _bounce_stream: AudioStreamWAV = null
 static var _boss_drop_stream: AudioStreamWAV = null
 
 func _ready() -> void:
+	# Godot 4.5 polls PulseAudio for changes to "Default" while holding the mixer lock.
+	# Pin WSLg's sole output so a stalled server can't block gameplay or shutdown.
+	if OS.get_environment("PULSE_SERVER") == "unix:/mnt/wslg/PulseServer" and AudioServer.get_driver_name() == "PulseAudio":
+		var devices: PackedStringArray = AudioServer.get_output_device_list()
+		if devices.size() == 2 and devices[0] == "Default":
+			AudioServer.output_device = devices[1]
 	_ensure_audio_buses()
 	_load_music_config()
 
