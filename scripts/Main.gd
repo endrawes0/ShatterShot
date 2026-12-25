@@ -994,6 +994,7 @@ func _begin_encounter(is_elite: bool, is_boss: bool) -> void:
 	current_is_boss = is_boss
 	var config := encounter_manager.build_config_from_floor(run.floor_index, is_elite, is_boss)
 	_apply_act_config_to_encounter(config, is_elite, is_boss, active_act_config)
+	playfield.set_act(active_act_config.act_index)
 	if practice_mode and _practice_layout_id != "":
 		config.pattern_id = _practice_layout_id
 	current_pattern = config.pattern_id
