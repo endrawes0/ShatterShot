@@ -33,6 +33,8 @@ func setup(starting_deck: Array[String]) -> void:
 	_emit_hand_changed()
 
 func reset_piles() -> void:
+	for card: Dictionary in deck:
+		card.erase("charge")
 	draw_pile = deck.duplicate()
 	discard_pile.clear()
 	hand.clear()
@@ -40,7 +42,19 @@ func reset_piles() -> void:
 	_emit_piles_changed()
 	_emit_hand_changed()
 
+func begin_turn(count: int) -> void:
+	# Only instances still in hand from the previous volley gain charge.
+	for card: Dictionary in hand:
+		if card["card_id"] == "charge":
+			card["charge"] = mini(CardData.MAX_CHARGE, int(card.get("charge", 0)) + 1)
+	draw_cards(count)
+
 func draw_cards(count: int) -> void:
+	_draw_cards(count)
+	_emit_hand_changed()
+	_emit_piles_changed()
+
+func _draw_cards(count: int) -> void:
 	for _i in range(count):
 		if hand.size() >= MAX_HAND_SIZE:
 			break
@@ -50,19 +64,26 @@ func draw_cards(count: int) -> void:
 		if draw_pile.is_empty():
 			break
 		hand.append(draw_pile.pop_back())
-	_emit_hand_changed()
-	_emit_piles_changed()
 
 func discard_hand() -> void:
-	for card in hand:
+	for card: Dictionary in hand:
+		card.erase("charge")
 		discard_pile.append(card)
 	hand.clear()
 	_emit_hand_changed()
 	_emit_piles_changed()
 
 func discard_card_instance(instance_id: int) -> void:
-	var card := _remove_one_instance_from_array(hand, instance_id)
-	if not card.is_empty():
+	finish_play(instance_id, 0, false)
+
+func finish_play(instance_id: int, draw_count: int, exhaust: bool) -> void:
+	var card: Dictionary = _remove_one_instance_from_array(hand, instance_id)
+	if card.is_empty():
+		return
+	card.erase("charge")
+	# Free the hand slot first, but don't let the card draw itself on reshuffle.
+	_draw_cards(draw_count)
+	if not exhaust:
 		discard_pile.append(card)
 	_emit_hand_changed()
 	_emit_piles_changed()
@@ -115,10 +136,31 @@ func _shuffle_array(values: Array) -> void:
 func _make_card_instance(card_id: String) -> Dictionary:
 	var card := {
 		"id": next_card_instance_id,
+		"upgraded": false,
 		"card_id": card_id
 	}
 	next_card_instance_id += 1
 	return card
+
+func can_upgrade_card(instance_id: int) -> bool:
+	var card: Dictionary = _get_instance_from_array(deck, instance_id)
+	var cards: CardData = load("res://data/balance/cards.tres")
+	var data: Dictionary = cards.card_data.get(card.get("card_id", ""), {})
+	return data.has("upgrade") and not bool(card.get("upgraded", false))
+
+func upgrade_card(instance_id: int) -> bool:
+	if not can_upgrade_card(instance_id):
+		return false
+	for pile: Array in [deck, draw_pile, discard_pile, hand]:
+		var card: Dictionary = _get_instance_from_array(pile, instance_id)
+		if not card.is_empty():
+			card["upgraded"] = true
+	_emit_hand_changed()
+	_emit_piles_changed()
+	return true
+
+func get_hand_instance(instance_id: int) -> Dictionary:
+	return _get_instance_from_array(hand, instance_id)
 
 func get_card_id_from_hand(instance_id: int) -> String:
 	var card := _get_instance_from_array(hand, instance_id)

@@ -1,6 +1,6 @@
 [gd_resource type="Resource" script_class="CardData" load_steps=2 format=3 uid="uid://c1nrgx2dp2c32"]
 
-[ext_resource type="Script" uid="uid://jh14sn6ualhk" path="res://scripts/data/CardData.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/data/CardData.gd" id="1"]
 
 [resource]
 script = ExtResource("1")
@@ -9,84 +9,157 @@ card_data = {
 "cost": 2,
 "desc": "Destroy up to 3 random bricks.",
 "name": "Bomb",
-"type": "offense"
+"power": 3,
+"rarity": "uncommon",
+"type": "offense",
+"upgrade": {
+"desc": "Destroy up to 4 random bricks.",
+"power": 4
+}
 },
 "focus": {
 "cost": 0,
 "desc": "+1 energy this turn.",
 "name": "Focus",
-"type": "utility"
+"power": 1,
+"rarity": "uncommon",
+"type": "utility",
+"upgrade": {
+"desc": "+2 energy this turn.",
+"power": 2
+}
 },
 "guard": {
 "cost": 1,
-"desc": "Gain 5 block. Block reduces threat damage this turn.",
+"desc": "Gain 5 block this turn.",
 "name": "Guard",
-"type": "defense"
+"power": 5,
+"rarity": "common",
+"type": "defense",
+"upgrade": {
+"desc": "Gain 8 block this turn.",
+"power": 8
+}
 },
 "haste": {
 "cost": 1,
 "desc": "Paddle moves faster for 2 turns.",
 "name": "Haste",
-"type": "utility"
+"power": 2,
+"rarity": "common",
+"type": "utility",
+"upgrade": {
+"desc": "Paddle moves faster for 3 turns.",
+"power": 3
+}
 },
 "moab": {
 "cost": 3,
 "desc": "Destroy up to 10 random bricks.",
 "name": "MOAB",
-"type": "offense"
+"power": 10,
+"rarity": "rare",
+"type": "offense",
+"upgrade": {
+"desc": "Destroy up to 12 random bricks.",
+"power": 12
+}
 },
 "parry": {
 "cost": 1,
 "desc": "Block wounds this volley.",
 "name": "Parry",
-"type": "defense"
+"rarity": "common",
+"type": "defense",
+"upgrade": {
+"cost": 0
+}
 },
 "punch": {
 "cost": 1,
 "desc": "+1 volley damage.",
 "name": "Punch",
-"type": "offense"
+"power": 1,
+"rarity": "common",
+"type": "offense",
+"upgrade": {
+"desc": "+2 volley damage.",
+"power": 2
+}
 },
 "rally": {
 "cost": 0,
 "desc": "Draw 2 cards.",
 "name": "Rally",
-"type": "utility"
+"power": 2,
+"rarity": "uncommon",
+"type": "utility",
+"upgrade": {
+"desc": "Draw 3 cards.",
+"power": 3
+}
 },
 "riposte": {
 "cost": 2,
-"desc": "Discard a Parry card. Destroy a brick when Parry is used.",
+"desc": "Discard Parry. Destroy a random brick per Wound blocked.",
 "name": "Riposte",
-"type": "offense"
+"rarity": "rare",
+"type": "offense",
+"upgrade": {
+"cost": 1
+}
 },
 "slow": {
 "cost": 1,
 "desc": "Slow balls this volley.",
 "name": "Sloth",
-"type": "defense"
+"rarity": "common",
+"type": "defense",
+"upgrade": {
+"cost": 0
+}
 },
 "twin": {
 "cost": 1,
 "desc": "Gain an extra launch this volley.",
 "name": "Twin Launch",
-"type": "offense"
+"power": 1,
+"rarity": "uncommon",
+"type": "offense",
+"upgrade": {
+"desc": "Gain 2 extra launches this volley.",
+"power": 2
+}
 },
 "what_doesnt_kill_us": {
 "cost": 1,
-"desc": "If you have a Wound in hand, remove it and gain 2 energy.",
+"desc": "Remove a Wound from hand for 2 energy.",
 "name": "What Doesn't Kill Us",
-"type": "utility"
+"power": 2,
+"rarity": "uncommon",
+"type": "utility",
+"upgrade": {
+"desc": "Remove a Wound from hand for 3 energy.",
+"power": 3
+}
 },
 "widen": {
 "cost": 1,
 "desc": "Widen paddle for 2 turns.",
 "name": "Widen Paddle",
-"type": "utility"
+"power": 2,
+"rarity": "common",
+"type": "utility",
+"upgrade": {
+"desc": "Widen paddle for 3 turns.",
+"power": 3
+}
 },
 "wound": {
 "cost": 1,
 "desc": "Pay 1 energy to remove it from your deck.",
 "name": "Wound",
+"rarity": "curse",
 "type": "curse"
 }
 }
