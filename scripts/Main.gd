@@ -557,8 +557,13 @@ func _actions_blocked() -> bool:
 		or unlock_manager.is_hand_interaction_locked() or forfeit_dialog.visible)
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_TAB:
-		if state == GameState.PLANNING and not _actions_blocked():
+	if event is InputEventKey and event.pressed and not _actions_blocked():
+		# The paddle polls Input directly. Consume directional keys before GUI focus navigation.
+		if state == GameState.VOLLEY and (event.is_action("ui_left") or event.is_action("ui_right")
+				or event.is_action("ui_up") or event.is_action("ui_down")):
+			get_viewport().set_input_as_handled()
+			return
+		if state == GameState.PLANNING and not event.echo and event.keycode == KEY_TAB:
 			get_viewport().set_input_as_handled()
 			_end_turn()
 			return

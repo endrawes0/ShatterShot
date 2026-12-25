@@ -45,6 +45,7 @@ func _run() -> void:
 	app.show_menu()
 	await _physics()
 	await _variants()
+	await _volley_input()
 	await _turns()
 	await _overlays()
 	await _shop()
@@ -146,6 +147,29 @@ func _variants() -> void:
 	count = game.encounter_manager.bricks.size()
 	await _frames(125)
 	_check(game.encounter_manager.bricks.size() == count, "No delayed damage in the next run")
+
+func _volley_input() -> void:
+	await _fresh()
+	var first: Button = game.hand_container.get_child(0)
+	var second: Button = game.hand_container.get_child(1)
+	first.grab_focus()
+	root.push_input(_key(KEY_RIGHT))
+	_check(second.has_focus(), "Arrows navigate cards during planning")
+	game._unhandled_input(_key(KEY_SPACE))
+	var start_x: float = game.paddle.position.x
+	var right: InputEventKey = _key(KEY_RIGHT)
+	Input.parse_input_event(right)
+	await _frames(4)
+	var release: InputEventKey = _key(KEY_RIGHT)
+	release.pressed = false
+	Input.parse_input_event(release)
+	await _frames(2)
+	_check(game.state == Phase.VOLLEY and game.paddle.position.x > start_x, "Right steers the paddle during a volley")
+	_check(second.has_focus(), "Steering leaves card focus in place")
+	var repeat_left: InputEventKey = _key(KEY_LEFT)
+	repeat_left.echo = true
+	root.push_input(repeat_left)
+	_check(second.has_focus(), "Held arrows leave card focus in place")
 
 func _turns() -> void:
 	await _fresh()
