@@ -1,0 +1,159 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["mcp==1.30.0"]
+# ///
+"""Local stdio MCP server for a frame-stepped ShatterShot play session."""
+
+import asyncio
+import json
+import os
+import shutil
+import sys
+from contextlib import asynccontextmanager
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from typing import Annotated, Any
+
+from mcp.server.fastmcp import FastMCP
+from pydantic import Field
+
+ROOT = Path(__file__).resolve().parents[1]
+REPLY = b"SHATTERSHOT "
+
+
+def godot_binary() -> str:
+    if binary := os.environ.get("GODOT_BIN"):
+        return binary
+    for directory in (ROOT.parent, ROOT / "builds/tools"):
+        binary = directory / "Godot_v4.5.1"
+        if os.access(binary, os.X_OK):
+            return str(binary)
+    if binary := shutil.which("godot"):
+        return binary
+    raise RuntimeError("Set GODOT_BIN to a Godot 4.5.1 executable.")
+
+
+class Session:
+    def __init__(self):
+        self.lock = asyncio.Lock()
+        self.process = None
+        self.workspace = None
+
+    async def start(self):
+        binary = godot_binary()
+        # Keep imports, editor caches and player progress out of the live game.
+        cache = ROOT / ".godot"
+        cache.mkdir(exist_ok=True)
+        self.workspace = TemporaryDirectory(prefix="play-", dir=cache)
+        project = Path(self.workspace.name)
+        for folder in ("assets", "data", "scenes", "scripts", "themes"):
+            shutil.copytree(ROOT / folder, project / folder)
+        shutil.copy(ROOT / "project.godot", project)
+        shutil.copy(ROOT / "tools/play.gd", project)
+        (project / "override.cfg").write_text('[application]\nconfig/name="ShatterShot MCP"\n')
+        env = dict(os.environ, XDG_DATA_HOME=str(project / ".userdata"))
+        command = [binary, "--headless", "--path", str(project)]
+        self.process = await asyncio.create_subprocess_exec(
+            *command, "--import", env=env, stdout=asyncio.subprocess.DEVNULL
+        )
+        if await self.process.wait():
+            raise RuntimeError("Godot project import failed. Check the MCP server log.")
+        self.process = await asyncio.create_subprocess_exec(
+            *command, "--fixed-fps", "60", "--script", "res://play.gd",
+            env=env, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+        )
+
+    async def close(self):
+        if self.process is not None and self.process.returncode is None:
+            if self.process.stdin:
+                self.process.stdin.close()
+            try:
+                await asyncio.wait_for(self.process.wait(), timeout=1)
+            except TimeoutError:
+                self.process.kill()
+                await self.process.wait()
+        self.process = None
+        if self.workspace:
+            self.workspace.cleanup()
+            self.workspace = None
+
+    async def command(self, command, **args):
+        async with self.lock:
+            try:
+                async with asyncio.timeout(45):
+                    if self.process is None:
+                        await self.start()
+                    message = json.dumps({"command": command, **args})
+                    self.process.stdin.write((message + "\n").encode())
+                    await self.process.stdin.drain()
+                    while line := await self.process.stdout.readline():
+                        if line.startswith(REPLY):
+                            result = json.loads(line[len(REPLY):])
+                            break
+                        sys.stderr.buffer.write(line)
+                    else:
+                        raise RuntimeError("Godot closed the session. Start a new run.")
+            except BaseException:
+                # A cancelled command can leave an unread reply. Discard its session.
+                await self.close()
+                raise
+            if "error" in result:
+                raise ValueError(result["error"])
+            return result
+
+
+session = Session()
+
+
+@asynccontextmanager
+async def lifespan(server: FastMCP):
+    try:
+        yield {}
+    finally:
+        await session.close()
+
+
+mcp = FastMCP(
+    "ShatterShot",
+    instructions=(
+        "Start a run, press the displayed action IDs, then advance to steer during volleys. "
+        "The game waits between calls. Positions are pixels from top left. Paddle is [x,y,half_width], "
+        "balls are [x,y,vx,vy,damage], bricks are [x,y,hp,optional flags]. "
+        "Advance through animations when no actions are available."
+    ),
+    lifespan=lifespan,
+)
+
+
+@mcp.tool()
+async def new_run(seed: Annotated[int, Field(ge=0, le=2147483647)] = 0) -> dict[str, Any]:
+    """Replace the isolated MCP run and return its map. Zero picks a random seed."""
+    return await session.command("new_run", seed=seed)
+
+
+@mcp.tool()
+async def observe() -> dict[str, Any]:
+    """Inspect the board, stats and available action IDs without advancing time."""
+    return await session.command("observe")
+
+
+@mcp.tool()
+async def press(action: str) -> dict[str, Any]:
+    """Use a current action ID to choose a room, play a card, launch, shop or claim a reward."""
+    return await session.command("press", action=action)
+
+
+@mcp.tool()
+async def advance(
+    frames: Annotated[int, Field(ge=1, le=1800)] = 30,
+    target_x: Annotated[float | None, Field(ge=0, allow_inf_nan=False)] = None,
+    follow_ball: bool = False,
+) -> dict[str, Any]:
+    """Run up to 30 seconds at 60 fps, stopping on phase change. Move toward target_x
+    at normal paddle speed. Optional follow_ball tracks the lowest descending ball.
+    """
+    return await session.command("advance", frames=frames, target_x=target_x, follow_ball=follow_ball)
+
+
+if __name__ == "__main__":
+    mcp.run(transport="stdio")
