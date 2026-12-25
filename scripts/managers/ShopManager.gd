@@ -94,7 +94,7 @@ func confirm_removal(deck: DeckManager, instance_id: int) -> String:
 	for card: Dictionary in deck.deck:
 		if card.id == instance_id:
 			deck.remove_card_instance_from_all(instance_id)
-			_game._spend_gold(remove_price)
+			_game._spend_gold(remove_price, "Removed " + card_data[card.card_id].name)
 			_game._update_labels()
 			purchase_completed.emit()
 			return card.card_id
@@ -153,7 +153,7 @@ func build_shop_card_buttons() -> void:
 			if card_button.is_queued_for_deletion():
 				return
 			if _game._can_afford(card_price):
-				_game._spend_gold(card_price)
+				_game._spend_gold(card_price, card_data[shop_card_id].name)
 				_game.deck_manager.add_card(shop_card_id)
 				_remove_card_offer(shop_card_id)
 				_game._set_info_text("Purchased %s." % card_data[shop_card_id]["name"])
@@ -280,7 +280,7 @@ func _build_shop_mod_buttons() -> void:
 			button.self_modulate = ball_mod_colors[mod_id]
 		button.pressed.connect(func() -> void:
 			if _game._can_afford(cost):
-				_game._spend_gold(cost)
+				_game._spend_gold(cost, mod.name)
 				var new_count: int = int(ball_mod_counts.get(shop_mod_id, 0)) + 1
 				ball_mod_counts[shop_mod_id] = new_count
 				_game._set_info_text("%s buff acquired." % mod["name"])
@@ -393,6 +393,7 @@ func _attempt_purchase(price: int, on_success: Callable, fail_reason: String = "
 		_game._spend_gold(price)
 		if on_success.is_valid():
 			on_success.call()
+			_game.readout.record(_game.info_label.text)
 		_game._update_labels()
 		purchase_completed.emit()
 	else:

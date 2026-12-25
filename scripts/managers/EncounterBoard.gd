@@ -47,7 +47,7 @@ func setup(config: EncounterConfig, bricks: Array[Node], pitch: Vector2, margin:
 				_set_rails()
 			"boss_act2":
 				title = "THE LEVIATHAN"
-				detail = "Rows drift. Clear the left wing first. Locked hits heal that wing."
+				detail = "Clear left guards to expose the core. Locked hits heal them."
 				_enable_drift()
 			"boss_act3":
 				title = "THE CROWN"
@@ -86,7 +86,7 @@ func set_in_flight(active: bool) -> void:
 		if _pattern == "boss_act1":
 			_set_rails()
 		queue_redraw()
-	set_physics_process(active and not _bricks.is_empty() and (_pattern == "boss_act1" or not _drift.is_empty()))
+	set_physics_process(active and not _bricks.is_empty() and ((_pattern == "boss_act1" and _bricks.size() > 1) or not _drift.is_empty()))
 
 func _physics_process(delta: float) -> void:
 	var previous_tick: int = floori(_clock * 15)
@@ -132,7 +132,33 @@ func _update_arrows() -> void:
 		var right: bool = (_drift[brick].y > 0) == _forward
 		brick.set_special(Block.Special.MOVING_RIGHT if right else Block.Special.MOVING_LEFT)
 
+	if _pattern == "boss_act2":
+		_update_wings()
+
+func _update_wings() -> void:
+	# Only the lower face closes. Bank shots and Spikes can reach either wing.
+	var left: bool = false
+	var right: bool = false
+	for brick: Block in _bricks:
+		left = left or brick.core_cluster_id == 0
+		right = right or brick.core_cluster_id == 1
+	for brick: Block in _bricks:
+		var shield: bool = left and right and (brick.core_cluster_id == 1) == _forward
+		brick.set_rail("bottom" if shield else "")
+	if left and right:
+		var hint: String = "Clear the left guards. Locked hits heal them." if not _left_core_exposed() else "Core exposed."
+		detail = "Open below on the %s. %s" % ["left" if _forward else "right", hint]
+	else:
+		detail = "Last wing open. Clear the remaining bricks."
+	queue_redraw()
+
 func _set_rails() -> void:
+	if _bricks.size() == 1:
+		_bricks[0].set_rail("")
+		detail = "Last brick exposed."
+		set_physics_process(false)
+		queue_redraw()
+		return
 	var side: String = RAILS[_rail_index]
 	for brick: Block in _bricks:
 		brick.set_rail(side)
@@ -203,15 +229,12 @@ func on_removed(brick: Block) -> void:
 	if _bricks.is_empty():
 		set_physics_process(false)
 		hide()
+	elif _pattern == "boss_act1" and _bricks.size() == 1:
+		_set_rails()
 	elif _pattern == "boss_act3":
 		_advance_crown()
-	elif _pattern == "boss_act2" and brick.core_cluster_id == 0:
-		if brick.is_armor_core:
-			detail = "Core shattered. Finish the right wing."
-			queue_redraw()
-		elif _left_core_exposed():
-			detail = "Left core exposed. Strike through the current."
-			queue_redraw()
+	elif _pattern == "boss_act2":
+		_update_wings()
 
 func _left_core_exposed() -> bool:
 	for brick: Block in _bricks:

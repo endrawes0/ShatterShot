@@ -1459,7 +1459,7 @@ func _reroll_shop_cards() -> void:
 	if not _can_afford(price):
 		_set_info_text("Not enough gold.")
 		return
-	_spend_gold(price)
+	_spend_gold(price, "Rerolled offers")
 	shop_manager.reroll_offers(Callable(self, "_pick_random_card"), 2 + run.shop_entry_card_bonus)
 	_build_shop_card_buttons()
 	_update_labels()
@@ -1467,8 +1467,9 @@ func _reroll_shop_cards() -> void:
 func _can_afford(price: int) -> bool:
 	return run.gold >= price
 
-func _spend_gold(price: int) -> void:
+func _spend_gold(price: int, reason: String = "Shop") -> void:
 	run.gold -= price
+	readout.record("%s   −%d gold" % [reason, price])
 
 func _set_info_text(text: String) -> void:
 	info_label.text = text
@@ -1901,6 +1902,7 @@ func _is_planning_state() -> bool:
 
 func _apply_card_resolution(result: CardResolution) -> void:
 	if not result.message.is_empty():
+		readout.record(result.message)
 		info_label.text = result.message
 	parry_wound_active = parry_wound_active or result.parry
 	riposte_wound_active = riposte_wound_active or result.riposte

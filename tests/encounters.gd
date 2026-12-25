@@ -76,6 +76,8 @@ func _leviathan() -> void:
 	var core: Node = cluster.core_bricks[0]
 	var guard: Node = cluster.member_bricks[0]
 	var second_row: Node = cluster.member_bricks[4]
+	var opposite: Node = manager.core_clusters[1].member_bricks[0]
+	_check(opposite.is_shielded(Vector2.DOWN) and not guard.is_shielded(Vector2.DOWN), "Left approach opens first")
 	var start: Vector2 = guard.position
 	var other_x: float = second_row.position.x
 	board._physics_process(1.0)
@@ -85,6 +87,7 @@ func _leviathan() -> void:
 	board._physics_process(2.0)
 	_check(guard.special == guard.Special.MOVING_LEFT, "Arrow flips on reversal")
 	_check(is_equal_approx(guard.position.y, start.y + 32), "Movement preserves boss descent")
+	_check(not opposite.is_shielded(Vector2.DOWN) and guard.is_shielded(Vector2.DOWN), "Exposed wing alternates with drift")
 	guard.regen_on_drop = true
 	for i: int in 4:
 		guard.on_ball_drop()

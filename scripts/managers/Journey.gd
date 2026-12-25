@@ -79,6 +79,9 @@ func _heading(title: String, subtitle: String) -> void:
 func _line(content: String, font_size: int = 15, color: Color = Color("e4f6fa")) -> void:
 	var label: Label = Label.new()
 	label.text = content
+	label.clip_text = true
+	label.tooltip_text = content
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", color)
@@ -159,15 +162,26 @@ func _cards(upgrade: bool) -> void:
 func _choose_card(id: int, upgrade: bool, opened: int) -> void:
 	if opened != _epoch or game.state != Phase.REST:
 		return
+	var label: String = ""
+	for item: Dictionary in game.deck_manager.deck:
+		if item.id == id:
+			label = CardData.describe(game.card_data, item).name
+			break
+	if label.is_empty():
+		return
 	if upgrade:
 		if not game.deck_manager.upgrade_card(id):
 			return
 	else:
 		game.deck_manager.remove_card_instance_from_all(id)
+	game.readout.record("Reforged   %s+" % label if upgrade else "Recycled   %s" % label)
 	_leave()
 
 func _recover() -> void:
+	var hp: int = game.run.hp
+	var size: int = game.deck_manager.deck.size()
 	game.act_transition_manager.apply_rest_rewards()
+	game.readout.record("Workshop   +%d HP   −%d Wounds" % [game.run.hp - hp, size - game.deck_manager.deck.size()])
 	_leave()
 
 func _challenge() -> void:
@@ -194,15 +208,19 @@ func _trade(deal: String) -> void:
 	match deal:
 		"risk":
 			game.run.hp -= game.balance_data.event_hp_cost
+			game.readout.record("Turbine   −%d HP" % game.balance_data.event_hp_cost)
 			grant_relic()
 		"buy":
 			game.run.gold -= 35
+			game.readout.record("Night market   −35 gold")
 			grant_relic()
 		"wound":
 			game.run.gold += 60
+			game.readout.record("Unstable cache   +60 gold   +1 Wound")
 			game.deck_manager.add_card("wound")
 		"safe":
 			game.run.gold += 12
+			game.readout.record("Salvaged   +12 gold")
 	_leave()
 
 func _leave() -> void:
@@ -256,9 +274,11 @@ func begin_turn() -> void:
 func on_catch(ball: Node) -> void:
 	if ball.is_in_group("bounce_balls") and "siphon" in game.run.relics:
 		game.run.gold += 2
+		game.readout.record("Siphon   +2 gold")
 		game.readout.popup("+2 gold", game.paddle.global_position + Vector2.UP * 34, Color("ffcf74"))
 	if not game.post_clear_catch_active and not _caught and "bell" in game.run.relics:
 		game.run.block += 4
+		game.readout.record("Echo bell   +4 block")
 		_caught = true
 		game.readout.popup("+4 block", game.paddle.global_position + Vector2.UP * 60, Color("80dafa"))
 
