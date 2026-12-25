@@ -68,7 +68,7 @@ func card_played(card: String) -> void:
 	if not _stats.is_empty():
 		var changes: PackedStringArray = []
 		var values: Array[int] = [game.run.hp, game.run.gold, game.run.energy, game.encounter_manager.calculate_threat(game.act_threat_multiplier),
-			game.run.block, 0, 1 + game.combat.damage_bonus, 1 + game.combat.extra_balls]
+			game.run.block, 0, (1 + game.combat.damage_bonus) * game.combat.damage_multiplier, 1 + game.combat.extra_balls]
 		values[5] = maxi(0, values[3] - values[4])
 		for i: int in values.size():
 			if values[i] != _stats[i]:
@@ -105,7 +105,7 @@ func refresh() -> void:
 	var threat: int = game.encounter_manager.calculate_threat(game.act_threat_multiplier)
 	var incoming: int = maxi(0, threat - run.block)
 	var launches: int = game.combat.reserve if game.state == Phase.VOLLEY else 1 + game.combat.extra_balls
-	var next: Array[int] = [run.hp, run.gold, run.energy, threat, run.block, incoming, 1 + game.combat.damage_bonus, launches]
+	var next: Array[int] = [run.hp, run.gold, run.energy, threat, run.block, incoming, (1 + game.combat.damage_bonus) * game.combat.damage_multiplier, launches]
 	if _was_visible:
 		if next[0] != _stats[0]:
 			popup("%+d HP" % (next[0] - _stats[0]), game.paddle.global_position - Vector2(0, 32), MINT if next[0] > _stats[0] else RED)
@@ -167,7 +167,7 @@ func _draw() -> void:
 	if _stats.is_empty():
 		return
 	var width: float = size.x
-	var cell: float = (width - 24.0) / LABELS.size()
+	var cell: float = (width - 110.0) / LABELS.size()
 	var lethal: bool = _stats[5] >= _stats[0] and _stats[5] > 0
 	draw_rect(Rect2(0, 0, width, 64), Color("05141eee"))
 	draw_line(Vector2(0, 64), Vector2(width, 64), Color("275364"))

@@ -64,6 +64,7 @@ const ALLOWED_TRANSITIONS: Dictionary = {
 		"go_to_map": GameState.MAP
 	},
 	GameState.REST: {
+		"accept_challenge": GameState.ENCOUNTER_ELITE,
 		"go_to_map": GameState.MAP
 	},
 	GameState.GAME_OVER: {

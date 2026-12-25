@@ -39,3 +39,5 @@ class_name BalanceData
 }
 
 @export var reward_card_count: int = 3
+
+@export var rarity_weights: Dictionary = {"common": 5, "uncommon": 3, "rare": 1}

@@ -382,6 +382,8 @@ func _route() -> void:
 				if game.current_is_boss:
 					bosses += 1
 					await _frames(220)
+			Phase.REST:
+				game.journey.choose_first()
 			Phase.REWARD:
 				game.reward_skip_button.pressed.emit()
 			Phase.TREASURE:

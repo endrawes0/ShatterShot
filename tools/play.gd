@@ -184,7 +184,10 @@ func _snapshot() -> Dictionary:
 		"hp": game.run.hp, "max_hp": game.run.max_hp, "gold": game.run.gold,
 		"message": game.info_label.text, "actions": actions
 	}
-	if game.deck_panel.visible:
+	if game.journey._veil.visible:
+		state.message = game.journey._stack.get_child(0).text
+		_collect_buttons(game.journey._veil)
+	elif game.deck_panel.visible:
 		state.phase = "DECK"
 		_collect_buttons(game.deck_panel)
 	elif game.gameover_panel.visible:
@@ -250,7 +253,7 @@ func _combat() -> Dictionary:
 		"threat": game.encounter_manager.calculate_threat(game.act_threat_multiplier),
 		"draw": game.deck_manager.draw_pile.size(), "discard": game.deck_manager.discard_pile.size(),
 		"launches_left": paddle.reserve_count, "mod": game.active_ball_mod,
-		"launch_damage": 1 + game.combat.damage_bonus, "paddle_speed": paddle.speed,
+		"launch_damage": (1 + game.combat.damage_bonus) * game.combat.damage_multiplier, "paddle_speed": paddle.speed,
 		"field": [layout.x, layout.y], "paddle": [paddle.position.x, paddle.position.y, paddle.half_width],
 		"balls": balls, "bonus_balls": bonus_balls, "bricks": bricks,
 		"post_clear": game.post_clear_catch_active

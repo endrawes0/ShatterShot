@@ -112,7 +112,7 @@ func play_feedback(id: int) -> void:
 			CardFeedback.animate_play(button, discard_button.get_global_rect().get_center())
 			break
 
-func _set_face(button: Button, instance: Dictionary, hand: bool) -> void:
+func set_face(button: Button, instance: Dictionary, hand: bool) -> void:
 	var data: Dictionary = CardData.describe(card_data, instance)
 	var name_label: Label = button.get_node("CardLayout/NameFrame/NameLabel")
 	var held: bool = hand and _retained.has(instance.id)
@@ -176,7 +176,7 @@ func refresh_hand(cards: Array, disabled: bool, on_pressed: Callable) -> void:
 				_settle_card.call_deferred(button, button.position.x)
 			existing.erase(id)
 		button.disabled = disabled
-		_set_face(button, card, true)
+		set_face(button, card, true)
 		if button.get_index() != index:
 			hand_container.move_child(button, index)
 	for stale: Button in existing.values():
@@ -207,7 +207,7 @@ func populate_card_container(container: Container, cards: Array, on_pressed: Cal
 		button.set_meta("card_id", card_id)
 		if instance_id >= 0:
 			button.set_meta("instance_id", instance_id)
-			_set_face(button, card, false)
+			set_face(button, card, false)
 		button.disabled = disabled
 		if on_pressed.is_valid():
 			button.pressed.connect(func() -> void:

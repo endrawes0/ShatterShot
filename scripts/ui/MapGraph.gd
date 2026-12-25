@@ -3,6 +3,8 @@ extends Control
 signal room_selected(room_id: String)
 
 const ROOM_ICONS: Dictionary = {
+	"challenge": preload("res://assets/icons/challenge.svg"),
+	"event": preload("res://assets/icons/event.svg"),
 	"combat": preload("res://assets/icons/combat.svg"),
 	"elite": preload("res://assets/icons/elite.svg"),
 	"rest": preload("res://assets/icons/rest.svg"),
@@ -15,6 +17,8 @@ const ROOM_ICONS: Dictionary = {
 const ROUTE_COLOR: Color = Color("ffb05a")
 const CURRENT_COLOR: Color = Color("71f5ff")
 const TYPE_NAMES: Dictionary = {
+	"challenge": "Optional elite • extra threat, gold and a relic",
+	"event": "Event • choose a risk or a safe reward",
 	"combat": "Combat",
 	"elite": "Elite",
 	"rest": "Rest",

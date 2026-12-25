@@ -129,6 +129,7 @@ var test_lab_entry: bool = false
 var test_lab_panel: Control = null
 var run: RunState = RunState.new()
 var combat: CombatManager = CombatManager.new()
+var journey: Journey = Journey.new()
 var readout: CombatReadout = CombatReadout.new()
 var state_manager: StateManager = StateManager.new()
 var _end_encounter_in_progress: bool = false
@@ -292,6 +293,8 @@ func _ready() -> void:
 		act_transition_manager = ACT_TRANSITION_MANAGER_SCRIPT.new()
 		add_child(act_transition_manager)
 		act_transition_manager.setup(self)
+		add_child(journey)
+		journey.setup(self)
 	_set_test_lab_enabled(test_lab_enabled, test_lab_entry)
 	_apply_hud_theme()
 	map_graph.room_selected.connect(_on_map_room_selected)
@@ -556,10 +559,14 @@ func _set_hud_tooltips() -> void:
 	info_label.tooltip_text = "Status and prompts for the current room."
 
 func _actions_blocked() -> bool:
-	return (_end_encounter_in_progress or map_preview_active or deck_panel.visible
+	return (journey.inventory_open or state == GameState.REST or _end_encounter_in_progress or map_preview_active or deck_panel.visible
 		or unlock_manager.is_hand_interaction_locked() or forfeit_dialog.visible)
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_I or (journey.inventory_open and event.keycode == KEY_ESCAPE)):
+		journey.toggle_inventory()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not _actions_blocked():
 		# The paddle polls Input directly. Consume directional keys before GUI focus navigation.
 		if state == GameState.VOLLEY and (event.is_action("ui_left") or event.is_action("ui_right")
@@ -628,7 +635,7 @@ func _on_state_changed(_prev_state: int, next_state: int, context: Dictionary) -
 		GameState.REWARD:
 			_show_reward_panel()
 		GameState.REST:
-			_show_rest()
+			_show_rest(context.get("room", "rest"))
 		GameState.GAME_OVER:
 			_show_game_over()
 		GameState.VICTORY:
@@ -945,8 +952,8 @@ func _enter_room(room_type: String) -> void:
 		_enter_room(revealed)
 		return
 	match room_type:
-		"rest":
-			_transition_event("enter_room_rest")
+		"rest", "event", "challenge":
+			_transition_event("enter_room_rest", {"room": room_type})
 		"treasure":
 			_transition_event("enter_room_treasure")
 		"shop":
@@ -979,6 +986,7 @@ func _start_boss() -> void:
 	_transition_event("enter_room_boss")
 
 func _begin_encounter(is_elite: bool, is_boss: bool) -> void:
+	journey.first_turn = true
 	card_context = CardContext.new(run, combat, deck_manager, encounter_manager.bricks)
 	_hide_all_panels()
 	_clear_active_balls()
@@ -1006,6 +1014,11 @@ func _begin_encounter(is_elite: bool, is_boss: bool) -> void:
 		act_ball_speed_multiplier = 1.0
 		act_threat_multiplier = 1.0
 		info_label.text = "Boss fight. Plan carefully." if is_boss else "Plan your volley, then launch."
+	if run.difficulty == 1:
+		act_ball_speed_multiplier *= Journey.EXPERT_SPEED
+		act_threat_multiplier *= Journey.EXPERT_THREAT
+	if journey.challenge:
+		act_threat_multiplier *= 1.25
 	_reset_deck_for_next_floor()
 	current_is_boss = is_boss
 	var config := encounter_manager.build_config_from_floor(run.floor_index, is_elite, is_boss)
@@ -1028,6 +1041,7 @@ func _start_turn() -> void:
 	card_context.begin_turn()
 	combat.begin_turn(run.volley_ball_bonus_base + pending_next_encounter_bonus_balls)
 	pending_next_encounter_bonus_balls = 0
+	journey.begin_turn()
 	parry_wound_active = false
 	riposte_wound_active = false
 	_update_reserve_indicator()
@@ -1102,6 +1116,8 @@ func _on_ball_lost(ball: Node) -> void:
 
 func _on_ball_caught(ball: Node) -> void:
 	run.catches += 1
+	journey.on_catch(ball)
+	_update_labels()
 	if ball is Node2D:
 		paddle.flash_contact(ball.global_position.x)
 	if ball is Ball and card_context != null:
@@ -1255,6 +1271,11 @@ func _end_encounter() -> void:
 		App.end_run_to_menu()
 		return
 	run.gold += _get_encounter_gold_reward()
+	if current_is_elite:
+		journey.grant_relic()
+	if journey.challenge:
+		run.gold += Journey.CHALLENGE_GOLD
+		journey.challenge = false
 	_update_labels()
 	if current_is_boss:
 		if not map_manager.has_acts() or map_manager.is_final_act():
@@ -1374,8 +1395,8 @@ func _build_reward_buttons() -> void:
 	reward_manager.build_card_rewards(func() -> String:
 		if choices.is_empty():
 			return ""
-		return choices.pop_at(run_rng.randi_range(0, choices.size() - 1))
-	)
+		return _roll_card(choices, true)
+	, reward_card_count + (1 if "prism" in run.relics else 0))
 
 func _on_reward_selected(card_id: String) -> void:
 	if state != GameState.REWARD or not reward_panel.visible:
@@ -1565,17 +1586,14 @@ func _apply_shop_entry_cards(amount: int) -> int:
 		_build_shop_buttons()
 	return run.shop_entry_card_bonus
 
-func _show_rest() -> void:
+func _show_rest(kind: String = "rest") -> void:
 	App.stop_menu_music()
 	App.stop_combat_music()
 	App.stop_shop_music()
 	App.start_rest_music()
 	_hide_all_panels()
-	info_label.text = "Rest: fully heal and remove wounds."
-	if act_transition_manager != null:
-		act_transition_manager.apply_rest_rewards()
+	journey.show_room(kind)
 	_update_labels()
-	_transition_event("go_to_map")
 	_update_volley_prompt_visibility()
 
 func _show_game_over() -> void:
@@ -1973,8 +1991,19 @@ func _apply_brick_damage_cap(brick: Node, amount: int) -> void:
 func _pick_random_card() -> String:
 	if card_pool.is_empty():
 		return ""
-	var index: int = run_rng.randi_range(0, card_pool.size() - 1)
-	return String(card_pool[index])
+	return _roll_card(card_pool, false)
+
+func _roll_card(pool: Array[String], remove: bool) -> String:
+	var total: int = 0
+	var weights: Array[int] = []
+	for id: String in pool:
+		total += int(balance_data.rarity_weights.get(card_data[id].get("rarity", "common"), 1))
+		weights.append(total)
+	var roll: int = run_rng.randi_range(1, total)
+	for i: int in pool.size():
+		if roll <= weights[i]:
+			return pool.pop_at(i) if remove else pool[i]
+	return ""
 
 func _pick_random_mod() -> String:
 	if ball_mod_order.is_empty():
