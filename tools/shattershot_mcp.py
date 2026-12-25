@@ -80,8 +80,8 @@ class Session:
             env["SHATTERSHOT_WINDOW_OVERRIDE"] = "1"
             env["SHATTERSHOT_COMMAND"] = str(project / ".command")
             command.extend(["--windowed", "--resolution", "1120x720", "--rendering-method", "gl_compatibility"])
-            if env.get("WAYLAND_DISPLAY") and Path("/mnt/wslg").is_dir():
-                command.extend(["--display-driver", "wayland", "--rendering-driver", "opengl3_es"])
+            if sys.platform == "linux":
+                command.insert(0, str(ROOT / "tools/launch-godot.sh"))
         else:
             command.append("--headless")
         self.process = await asyncio.create_subprocess_exec(

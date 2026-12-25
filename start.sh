@@ -41,8 +41,4 @@ for arg in "$@"; do
     --windowed|--fullscreen|--resolution|-w|-f) export SHATTERSHOT_WINDOW_OVERRIDE=1 ;;
   esac
 done
-flags=()
-if [[ -d /mnt/wslg && -n "${WAYLAND_DISPLAY:-}" && " $* " != *" --headless "* && " $* " != *" --display-driver "* ]]; then
-  flags=(--display-driver wayland --rendering-method gl_compatibility --rendering-driver opengl3_es)
-fi
-exec "$binary" --path "$root" "${flags[@]}" "$@"
+exec "$root/tools/launch-godot.sh" "$binary" --path "$root" "$@"

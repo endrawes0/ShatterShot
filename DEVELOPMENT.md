@@ -7,7 +7,7 @@
 - Import `project.godot` in the Godot editor and press Play.
 - On Linux or macOS use `./start.sh`. Pass `--windowed` for a window or `--release --windowed` to launch the last Linux build. See [export instructions](EXPORTING.md).
 - Use `./start.sh --print-binary` to check the selected editor. Set `GODOT_BIN` to override detection.
-- WSLg uses Wayland and OpenGL ES. The graphics driver chooses the renderer. Set `LIBGL_ALWAYS_SOFTWARE=1` to troubleshoot driver issues.
+- On WSLg, the launcher and windowed MCP player prefer the local XWayland socket and Mesa D3D12 when available. This bypasses the native Wayland startup hang and ignores legacy indirect GL settings for the game process. Try `LIBGL_ALWAYS_SOFTWARE=1 ./start.sh --release --windowed` for software rendering. An explicit `--display-driver` bypasses automatic display selection.
 
 ## Verification
 Run `tests/run.sh` on Linux with Godot 4.5.1 and GNU `timeout`. The suite copies the game to a temporary project with isolated user data. It imports assets, validates scenes, exercises physics and gameplay, and tests all three desktop packs. It requires no export templates. The route test selects map actions and applies scripted brick damage to cover the three-act progression. It does not measure player difficulty or real-time frame rate.
