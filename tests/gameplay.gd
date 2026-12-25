@@ -295,6 +295,10 @@ func _overlays() -> void:
 
 func _shop() -> void:
 	await _fresh("shop")
+	var balance: Label = game.shop_gold_label
+	var inventory: Button = game.hud.get_node("Inventory")
+	_check(balance.is_visible_in_tree() and balance.text == "Gold: 60", "Shop shows current gold")
+	_check(balance.get_global_rect().end.x < inventory.get_global_rect().position.x, "Shop gold clears the Run button")
 	var remove: Button
 	for child: Button in game.shop_cards_buttons.get_children():
 		if child.text.begins_with("Remove"):
@@ -307,6 +311,7 @@ func _shop() -> void:
 	game._on_remove_card_selected(id)
 	game._on_remove_card_selected(id)
 	_check(game.run.gold == 30 and game.deck_manager.deck.size() == 9, "Single removal charge")
+	_check(balance.is_visible_in_tree() and balance.text == "Gold: 30", "Shop balance updates after removal")
 	game.run.gold = 1000
 	for i: int in 5:
 		game.shop_manager._handle_shop_discount()
@@ -318,6 +323,7 @@ func _shop() -> void:
 	_check(game.shop_manager.get_reroll_price() == 12, "Rerolls respect discounts")
 	game.shop_manager._handle_shop_scribe()
 	game._reroll_shop_cards()
+	_check(balance.text == "Gold: %d" % game.run.gold, "Reroll refreshes shop balance")
 	_check(game.shop_manager.get_card_offers().size() == 3, "Reroll preserves Scribe")
 	game._build_reward_buttons()
 	await _frames(2)
