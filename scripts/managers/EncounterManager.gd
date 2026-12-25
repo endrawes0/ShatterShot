@@ -6,6 +6,8 @@ const VARIANT_POLICY_SCRIPT := preload("res://scripts/data/VariantPolicy.gd")
 
 signal encounter_started(config: EncounterConfig)
 
+var board: EncounterBoard
+var _resolving_deaths: int = 0
 var _threat: int = 0
 var _shards: BrickShards
 var bricks_root: Node2D
@@ -79,8 +81,19 @@ func start_encounter(config: EncounterConfig, on_brick_destroyed: Callable, on_b
 	clear_bricks()
 	_shards = BrickShards.new()
 	_build_bricks(config, on_brick_destroyed, on_brick_damaged)
+	board = EncounterBoard.new()
+	bricks_root.add_child(board)
+	board.setup(config, bricks, brick_size + brick_gap, top_margin)
+	board.reinforcement_requested.connect(_add_guard.bind(config, on_brick_destroyed, on_brick_damaged))
 	bricks_root.add_child(_shards)
 	encounter_started.emit(config)
+
+func _add_guard(cell: Vector2i, config: EncounterConfig, destroyed: Callable, damaged: Callable) -> void:
+	_spawn_brick(cell.x, cell.y, config.rows, config.cols, 2, Color("84ffcb"), {}, destroyed, damaged)
+
+func set_in_flight(active: bool) -> void:
+	if board != null:
+		board.set_in_flight(active)
 
 func get_bricks() -> Array[Node]:
 	return bricks.duplicate()
@@ -92,11 +105,14 @@ func _on_threat_changed(delta: int) -> void:
 	_threat += delta
 
 func check_victory() -> bool:
-	return bricks.is_empty()
+	# Let the outermost destruction callback finish curse resolution before rewards.
+	return bricks.is_empty() and _resolving_deaths == 0
 
 func regen_bricks_on_drop() -> void:
 	for brick: Node in bricks:
 		brick.on_ball_drop()
+	if board != null:
+		board.on_drop()
 
 func _build_bricks(config: EncounterConfig, on_brick_destroyed: Callable, on_brick_damaged: Callable) -> void:
 	if bricks_root == null:
@@ -171,6 +187,9 @@ func clear_bricks() -> void:
 		return
 	for brick: Node in bricks:
 		brick.threat_changed.disconnect(_on_threat_changed)
+	if board != null:
+		board.set_in_flight(false)
+		board = null
 	_threat = 0
 	bricks.clear()
 	core_clusters.clear()
@@ -189,6 +208,10 @@ func _on_brick_removed(brick: Node) -> void:
 	brick.threat_changed.disconnect(_on_threat_changed)
 	if brick.core_cluster_id >= 0:
 		_unregister_cluster_brick(brick, brick.core_cluster_id)
+	if board != null:
+		_resolving_deaths += 1
+		board.on_removed(brick)
+		_resolving_deaths -= 1
 
 func _pick_pattern(floor_index: int, is_elite: bool, is_boss: bool) -> String:
 	if is_boss:
@@ -391,4 +414,6 @@ func drop_bricks_one_row(bottom_limit: float) -> bool:
 			return false
 	for brick: Node in formation:
 		brick.position.y += distance
+	if board != null and not formation.is_empty():
+		board.on_descent(top_margin)
 	return not formation.is_empty()

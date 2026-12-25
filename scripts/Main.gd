@@ -1010,6 +1010,7 @@ func _begin_encounter(is_elite: bool, is_boss: bool) -> void:
 	current_is_boss = is_boss
 	var config := encounter_manager.build_config_from_floor(run.floor_index, is_elite, is_boss)
 	_apply_act_config_to_encounter(config, is_elite, is_boss, active_act_config)
+	playfield.set_act(active_act_config.act_index)
 	if practice_mode and _practice_layout_id != "":
 		config.pattern_id = _practice_layout_id
 	current_pattern = config.pattern_id
@@ -1073,12 +1074,15 @@ func _spawn_volley_ball() -> void:
 	var speed_factor: float = act_ball_speed_multiplier * App.get_ball_speed_multiplier()
 	if encounter_speed_boost:
 		speed_factor *= 1.25
+	encounter_manager.set_in_flight(true)
 	combat.launch(paddle.global_position + BALL_SPAWN_OFFSET, speed_factor, active_ball_mod, ball_mod_colors)
 	_update_reserve_indicator()
 	Input.set_mouse_mode(Input.MOUSE_MODE_HIDDEN)
 
 func _on_ball_lost(ball: Node) -> void:
 	combat.retire(ball)
+	if combat.active_balls.is_empty():
+		encounter_manager.set_in_flight(false)
 	if post_clear_catch_active:
 		return
 	encounter_manager.regen_bricks_on_drop()
