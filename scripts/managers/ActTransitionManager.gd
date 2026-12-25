@@ -132,7 +132,7 @@ func _buff_candidates() -> Array[Dictionary]:
 
 	var shop_upgrade_hand_bonus: int = int(_main.shop_upgrade_hand_bonus)
 	var shop_max_hand_size: int = int(_main.shop_max_hand_size)
-	var starting_hand_size: int = int(_main.starting_hand_size)
+	var starting_hand_size: int = int(_main.run.starting_hand_size)
 	options.append({
 		"id": "upgrade_hand",
 		"text": "Upgrade starting hand (+%d)" % shop_upgrade_hand_bonus,
@@ -148,7 +148,7 @@ func _buff_candidates() -> Array[Dictionary]:
 	})
 
 	var shop_energy_bonus: int = int(_main.shop_energy_bonus)
-	var max_energy_bonus: int = int(_main.max_energy_bonus)
+	var max_energy_bonus: int = int(_main.run.max_energy_bonus)
 	options.append({
 		"id": "surge",
 		"text": "Surge (+%d max energy)" % shop_energy_bonus,
@@ -170,7 +170,7 @@ func _buff_candidates() -> Array[Dictionary]:
 	})
 
 	var shop_reserve_ball_bonus: int = int(_main.shop_reserve_ball_bonus)
-	var volley_ball_bonus_base: int = int(_main.volley_ball_bonus_base)
+	var volley_ball_bonus_base: int = int(_main.run.volley_ball_bonus_base)
 	options.append({
 		"id": "reserve_ball",
 		"text": "Reserve Ball (+%d per volley)" % shop_reserve_ball_bonus,
@@ -196,7 +196,7 @@ func _buff_candidates() -> Array[Dictionary]:
 func apply_rest_rewards() -> void:
 	if _main == null:
 		return
-	_main.hp = int(_main.max_hp)
+	_main.run.hp = int(_main.run.max_hp)
 	var removed: int = 0
 	var deck_manager: Object = _main.deck_manager
 	if deck_manager == null:

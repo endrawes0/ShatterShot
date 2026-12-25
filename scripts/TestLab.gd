@@ -18,19 +18,19 @@ func _ready() -> void:
 	main = _resolve_main()
 	_connect_button("DebugPanel/VBox/ButtonColumns/LeftColumn/StartCombat", func() -> void:
 		_with_main(func(main_node: Node) -> void:
-			main_node.floor_index = 1
+			main_node.run.floor_index = 1
 			main_node._start_encounter(false)
 		)
 	)
 	_connect_button("DebugPanel/VBox/ButtonColumns/LeftColumn/StartElite", func() -> void:
 		_with_main(func(main_node: Node) -> void:
-			main_node.floor_index = 1
+			main_node.run.floor_index = 1
 			main_node._start_encounter(true)
 		)
 	)
 	_connect_button("DebugPanel/VBox/ButtonColumns/LeftColumn/StartBoss", func() -> void:
 		_with_main(func(main_node: Node) -> void:
-			main_node.floor_index = 1
+			main_node.run.floor_index = 1
 			main_node._start_boss()
 		)
 	)
@@ -56,7 +56,7 @@ func _ready() -> void:
 	)
 	_connect_button("DebugPanel/VBox/ButtonColumns/LeftColumn/AddGold", func() -> void:
 		_with_main(func(main_node: Node) -> void:
-			main_node.gold += 100
+			main_node.run.gold += 100
 			main_node._update_labels()
 		)
 	)
@@ -110,13 +110,13 @@ func _ready() -> void:
 	)
 	_connect_button("DebugPanel/VBox/ButtonColumns/RightColumn/RefillEnergy", func() -> void:
 		_with_main(func(main_node: Node) -> void:
-			main_node.energy = main_node.max_energy
+			main_node.run.energy = main_node.run.max_energy
 			main_node._update_labels()
 		)
 	)
 	_connect_button("DebugPanel/VBox/ButtonColumns/RightColumn/HealFull", func() -> void:
 		_with_main(func(main_node: Node) -> void:
-			main_node.hp = main_node.max_hp
+			main_node.run.hp = main_node.run.max_hp
 			main_node._update_labels()
 		)
 	)

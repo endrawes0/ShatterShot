@@ -90,7 +90,9 @@ func _command(request: Dictionary) -> Dictionary:
 	var frames: int = 0
 	if command == "press":
 		var action: String = request.action
-		if action == "launch" and _can_launch():
+		if action == "end_turn" and game.state == StateManager.GameState.PLANNING and _can_launch():
+			game._end_turn()
+		elif action == "launch" and _can_launch():
 			var key: InputEventKey = InputEventKey.new()
 			key.keycode = KEY_SPACE
 			key.pressed = true
@@ -104,6 +106,10 @@ func _command(request: Dictionary) -> Dictionary:
 			return {"error": "Unavailable action. Call observe for current action IDs."}
 		await process_frame
 		await process_frame
+		game = app.run_instance
+		if not is_instance_valid(game):
+			buttons.clear()
+			return {"phase": "MAIN_MENU", "message": "Call new_run to start."}
 	if command == "advance":
 		frames = await _advance(request)
 	var state: Dictionary = _snapshot()
@@ -135,11 +141,11 @@ func _advance(request: Dictionary) -> int:
 	return frames
 
 func _can_launch() -> bool:
-	if game.deck_panel.visible or game._end_encounter_in_progress:
+	if game._actions_blocked():
 		return false
 	if game.state == StateManager.GameState.PLANNING:
-		return not game.unlock_manager.is_hand_interaction_locked()
-	return game.state == StateManager.GameState.VOLLEY and game.volley_ball_reserve > 0 and game.reserve_launch_cooldown <= 0
+		return true
+	return game.state == StateManager.GameState.VOLLEY and game.combat.can_launch_reserve()
 
 func _collect_buttons(node: Node) -> void:
 	if node.is_queued_for_deletion():
@@ -173,13 +179,15 @@ func _snapshot() -> Dictionary:
 	actions.clear()
 	var phase: String = StateManager.GameState.keys()[game.state]
 	var state: Dictionary = {
-		"phase": phase, "seed": game.run_seed, "floor": game.floor_index,
-		"hp": game.hp, "max_hp": game.max_hp, "gold": game.gold,
+		"phase": phase, "seed": game.run_seed, "floor": game.run.floor_index,
+		"hp": game.run.hp, "max_hp": game.run.max_hp, "gold": game.run.gold,
 		"message": game.info_label.text, "actions": actions
 	}
 	if game.deck_panel.visible:
 		state.phase = "DECK"
 		_collect_buttons(game.deck_panel)
+	elif game.gameover_panel.visible:
+		_collect_buttons(game.gameover_panel)
 	elif game.treasure_panel.visible:
 		state.phase = "TREASURE"
 		_collect_buttons(game.treasure_panel)
@@ -203,6 +211,7 @@ func _snapshot() -> Dictionary:
 		if _can_launch():
 			actions.append({"id": "launch", "label": "Launch ball"})
 		if game.state == StateManager.GameState.PLANNING and _can_launch():
+			actions.append({"id": "end_turn", "label": "End turn"})
 			_collect_buttons(game.hand_container)
 		_collect_buttons(game.mods_panel)
 	if game.post_clear_catch_active or game.state in [StateManager.GameState.PLANNING, StateManager.GameState.VOLLEY]:
@@ -216,7 +225,7 @@ func _combat() -> Dictionary:
 	var paddle: Node = game.paddle
 	var layout: Vector2 = app.get_layout_size()
 	var balls: Array = []
-	for ball: Node in game.active_balls:
+	for ball: Node in game.combat.active_balls:
 		balls.append([ball.position.x, ball.position.y, ball.velocity.x, ball.velocity.y, ball.damage])
 	var bonus_balls: Array = []
 	for ball: Node in get_nodes_in_group("bounce_balls"):
@@ -236,11 +245,11 @@ func _combat() -> Dictionary:
 			row.append(flags)
 		bricks.append(row)
 	return {
-		"energy": game.energy, "block": game.block, "pattern": game.current_pattern,
+		"energy": game.run.energy, "block": game.run.block, "pattern": game.current_pattern,
 		"threat": game.encounter_manager.calculate_threat(game.act_threat_multiplier),
 		"draw": game.deck_manager.draw_pile.size(), "discard": game.deck_manager.discard_pile.size(),
 		"launches_left": paddle.reserve_count, "mod": game.active_ball_mod,
-		"launch_damage": 1 + game.volley_damage_bonus, "paddle_speed": paddle.speed,
+		"launch_damage": 1 + game.combat.damage_bonus, "paddle_speed": paddle.speed,
 		"field": [layout.x, layout.y], "paddle": [paddle.position.x, paddle.position.y, paddle.half_width],
 		"balls": balls, "bonus_balls": bonus_balls, "bricks": bricks,
 		"post_clear": game.post_clear_catch_active

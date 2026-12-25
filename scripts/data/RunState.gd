@@ -1,35 +1,28 @@
-extends Resource
+extends RefCounted
 class_name RunState
 
-const GameState = StateManager.GameState
+# One instance per run. Permanent upgrades never live in shared resources.
+var max_hp: int = 150
+var hp: int = 150
+var gold: int = 0
+var floor_index: int = 0
+var max_energy: int = 3
+var energy: int = 3
+var base_max_energy: int = 3
+var max_energy_bonus: int = 0
+var block: int = 0
+var starting_hand_size: int = 4
+var volley_ball_bonus_base: int = 0
+var shop_discount_multiplier: float = 1.0
+var shop_entry_card_bonus: int = 0
+var base_paddle_half_width: float = 50.0
+var base_paddle_speed: float = 420.0
 
-@export var state: int = GameState.MAP
-@export var hp: int = 150
-@export var max_hp: int = 150
-@export var gold: int = 0
-@export var floor_index: int = 0
-@export var max_combat_floors: int = 5
-@export var max_floors: int = 6
+func begin_turn() -> void:
+	energy = max_energy
+	block = 0
 
-@export var max_energy: int = 3
-@export var energy: int = 3
-@export var block: int = 0
-@export var starting_hand_size: int = 4
-
-@export var volley_damage_bonus: int = 0
-@export var volley_ball_bonus: int = 0
-@export var volley_ball_bonus_base: int = 0
-@export var volley_ball_reserve: int = 0
-@export var volley_piercing: bool = false
-@export var volley_ball_speed_multiplier: float = 1.0
-@export var shop_entry_card_bonus: int = 0
-
-@export var paddle_buff_turns: int = 0
-@export var paddle_speed_buff_turns: int = 0
-
-@export var encounter_rows: int = 4
-@export var encounter_cols: int = 8
-@export var encounter_hp: int = 1
-@export var encounter_speed_boost: bool = false
-@export var current_is_boss: bool = false
-@export var current_pattern: String = "grid"
+func apply_threat(threat: int) -> int:
+	var incoming: int = maxi(0, threat - block)
+	hp = maxi(0, hp - incoming)
+	return incoming

@@ -15,7 +15,6 @@ const ROW_PALETTE: Array[Color] = [
 ]
 
 const CARD_BUTTON_SIZE: Vector2 = Vector2(110, 154)
-const BASE_STARTING_HAND_SIZE: int = 4
 const BALL_SPAWN_OFFSET: Vector2 = Vector2(0, -32)
 const ENCOUNTER_CONFIG_DIR: String = "res://data/encounters"
 const ACT_CONFIG_DIR: String = "res://data/act_configs"
@@ -115,7 +114,6 @@ const CATCH_PARTICLE_SPEED_Y: Vector2 = Vector2(-260.0, 60.0)
 @onready var top_wall: CollisionShape2D = $Walls/TopWall
 
 var brick_scene: PackedScene = preload("res://scenes/Brick.tscn")
-var ball_scene: PackedScene = preload("res://scenes/Ball.tscn")
 var floor_plan_generator_config: Resource
 var pending_seed: int = 0
 var has_pending_seed_override: bool = false
@@ -129,6 +127,8 @@ var treasure_reward_entries: Array[Dictionary] = []
 var test_lab_enabled: bool = false
 var test_lab_entry: bool = false
 var test_lab_panel: Control = null
+var run: RunState = RunState.new()
+var combat: CombatManager = CombatManager.new()
 var state_manager: StateManager = StateManager.new()
 var _end_encounter_in_progress: bool = false
 
@@ -181,10 +181,6 @@ var shop_entry_card_count: int = 0
 var state: int:
 	get: return state_manager.current_state()
 
-var max_hp: int = 150
-var hp: int = 150
-var gold: int = 0
-var floor_index: int = 0
 var max_combat_floors: int = 5
 var max_floors: int = 6
 var practice_mode: bool = false
@@ -194,36 +190,18 @@ var _practice_layout_id: String = "grid"
 var _practice_floor_index: int = 1
 var _practice_pending: bool = false
 
-var max_energy: int = 3
-var energy: int = 3
-var base_max_energy: int = 3
-var max_energy_bonus: int = 0
-var block: int = 0
-var starting_hand_size: int = BASE_STARTING_HAND_SIZE
 var ball_mod_counts: Dictionary = {}
 var active_ball_mod: String = ""
 var persist_ball_mods: bool = false
 
-var volley_damage_bonus: int = 0
-var volley_ball_bonus: int = 0
-var volley_ball_bonus_base: int = 0
-var volley_ball_reserve: int = 0
-var volley_ball_speed_multiplier: float = 1.0
-var reserve_launch_cooldown: float = 0.0
-var shop_discount_multiplier: float = 1.0
-var shop_entry_card_bonus: int = 0
 var parry_wound_active: bool = false
 var riposte_wound_active: bool = false
 
-
-var base_paddle_half_width: float = 50.0
 var paddle_buff_turns: int = 0
-var base_paddle_speed: float = 420.0
 var paddle_speed_setting_multiplier: float = 1.0
 var paddle_speed_buff_turns: int = 0
 var paddle_speed_multiplier: float = 1.3
 
-var active_balls: Array[Node] = []
 var encounter_hp: int = 1
 var encounter_rows: int = 4
 var encounter_cols: int = 8
@@ -243,15 +221,19 @@ var post_clear_catch_active: bool = false
 var pending_next_encounter_bonus_balls: int = 0
 
 func _init() -> void:
+	add_child(combat)
+	combat.ball_lost.connect(_on_ball_lost)
+	combat.caught.connect(_on_ball_caught)
+	combat.mod_consumed.connect(_on_ball_mod_consumed)
 	add_child(state_manager)
 	state_manager.state_changed.connect(_on_state_changed)
 	state_manager.set_initial_state(GameState.MAIN_MENU)
 
 func _update_reserve_indicator() -> void:
 	if paddle and paddle.has_method("set_reserve_count"):
-		var count: int = volley_ball_reserve
-		if state == GameState.PLANNING:
-			count += 1 + volley_ball_bonus
+		var count: int = combat.reserve
+		if state == GameState.PLANNING and not _end_encounter_in_progress:
+			count += 1 + combat.extra_balls
 		paddle.set_reserve_count(count)
 
 func _ready() -> void:
@@ -260,15 +242,15 @@ func _ready() -> void:
 		push_error("Missing balance data at %s" % BALANCE_DATA_PATH)
 		return
 	_apply_balance_data(balance_data)
-	base_max_energy = max_energy
+	run.base_max_energy = run.max_energy
 	outcome_rng.randomize()
 	if get_viewport():
 		get_viewport().size_changed.connect(_fit_to_viewport)
 		_fit_to_viewport()
-		base_paddle_half_width = paddle.half_width
+		run.base_paddle_half_width = paddle.half_width
 		paddle_speed_setting_multiplier = App.get_paddle_speed_multiplier()
-		base_paddle_speed = paddle.speed * paddle_speed_setting_multiplier
-		paddle.speed = base_paddle_speed
+		run.base_paddle_speed = paddle.speed * paddle_speed_setting_multiplier
+		paddle.speed = run.base_paddle_speed
 		encounter_manager = EncounterManager.new()
 		add_child(encounter_manager)
 		encounter_manager.setup(bricks_root, brick_scene, brick_size, brick_gap, top_margin, ROW_PALETTE)
@@ -400,11 +382,11 @@ func _ready() -> void:
 	if not _practice_pending:
 		_start_run()
 
-func start_practice(room_type: String, act_index: int, layout_id: String, floor_index: int = 1) -> void:
+func start_practice(room_type: String, act_index: int, layout_id: String, practice_floor: int = 1) -> void:
 	_practice_room_type = room_type.strip_edges().to_lower()
 	_practice_act_index = max(1, act_index)
 	_practice_layout_id = layout_id.strip_edges()
-	_practice_floor_index = max(1, floor_index)
+	_practice_floor_index = max(1, practice_floor)
 	_practice_pending = true
 	if is_node_ready():
 		call_deferred("_start_practice_now")
@@ -415,28 +397,8 @@ func is_practice_mode() -> bool:
 func _start_practice_now() -> void:
 	_practice_pending = false
 	practice_mode = true
-	hp = max_hp
-	gold = 0
-	floor_index = max(1, _practice_floor_index)
-	current_is_boss = false
-	current_is_elite = false
-	starting_hand_size = BASE_STARTING_HAND_SIZE
-	shop_discount_multiplier = 1.0
-	ball_mod_counts.clear()
-	active_ball_mod = ""
-	persist_ball_mods = false
-	if mods_persist_checkbox:
-		mods_persist_checkbox.button_pressed = false
-	active_balls.clear()
-	for child in bricks_root.get_children():
-		child.queue_free()
-	_reset_run_rng()
-	if deck_manager:
-		deck_manager.set_rng(run_rng)
-	if encounter_manager:
-		encounter_manager.set_rng(run_rng)
-	deck_manager.setup(starting_deck)
-	_update_labels()
+	run.floor_index = _practice_floor_index
+	_initialize_run()
 	var next_state: int = GameState.ENCOUNTER_COMBAT
 	match _practice_room_type:
 		"boss":
@@ -704,7 +666,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.is_pressed() and not event.is_echo():
 		var key_event: InputEventKey = event
 		if key_event.keycode in [KEY_ENTER, KEY_KP_ENTER] and not _actions_blocked():
-			if state == GameState.VOLLEY and active_balls.is_empty() and volley_ball_reserve > 0:
+			if state == GameState.VOLLEY and combat.active_balls.is_empty() and combat.reserve > 0:
 				_prompt_forfeit_volley()
 			#early return for ENTER - regardless of context
 			#avoids ui_accept mapping trigger
@@ -714,17 +676,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if state == GameState.PLANNING and event.is_action_pressed("ui_accept"):
 		_transition_event("launch_volley")
 		get_viewport().set_input_as_handled()
-	elif state == GameState.VOLLEY and event.is_action_pressed("ui_accept") and reserve_launch_cooldown <= 0.0:
+	elif state == GameState.VOLLEY and event.is_action_pressed("ui_accept") and combat.can_launch_reserve():
 		_launch_reserve_ball()
 		get_viewport().set_input_as_handled()
 	if state == GameState.PLANNING and event.is_action_pressed("ui_select"):
 		_end_turn()
-
-func _process(delta: float) -> void:
-	if map_preview_active or deck_panel.visible:
-		return
-	if reserve_launch_cooldown > 0.0:
-		reserve_launch_cooldown = max(0.0, reserve_launch_cooldown - delta)
 
 func _transition_event(event: String, context: Dictionary = {}) -> void:
 	var did_transition: bool = state_manager.transition_event(event, context)
@@ -777,33 +733,18 @@ func _on_state_changed(_prev_state: int, next_state: int, context: Dictionary) -
 			boss_context["is_elite"] = false
 			boss_context["is_boss"] = true
 			state_manager.transition_event("start_encounter", boss_context)
-func _start_run() -> void:
-	hp = max_hp
-	gold = 60
-	floor_index = 0
-	current_is_boss = false
-	current_is_elite = false
-	starting_hand_size = BASE_STARTING_HAND_SIZE
-	shop_discount_multiplier = 1.0
-	ball_mod_counts.clear()
-	active_ball_mod = ""
-	persist_ball_mods = false
-	if mods_persist_checkbox:
-		mods_persist_checkbox.button_pressed = false
-	_clear_all_balls_for_new_layout()
-	post_clear_catch_active = false
-	pending_next_encounter_bonus_balls = 0
-	for child in bricks_root.get_children():
-		child.queue_free()
-	_generate_floor_plan_if_needed()
+func _initialize_run() -> void:
 	_reset_run_rng()
-	if deck_manager:
-		deck_manager.set_rng(run_rng)
-	if encounter_manager:
-		encounter_manager.set_rng(run_rng)
-	if map_manager:
-		map_manager.set_rng(run_rng)
+	deck_manager.set_rng(run_rng)
+	encounter_manager.set_rng(run_rng)
+	map_manager.set_rng(run_rng)
 	deck_manager.setup(starting_deck)
+	_update_labels()
+
+func _start_run() -> void:
+	run.gold = 60
+	_generate_floor_plan_if_needed()
+	_initialize_run()
 	map_manager.reset_run()
 	if act_manager:
 		act_manager.refresh_limits(max_combat_floors)
@@ -833,7 +774,7 @@ func _show_map() -> void:
 	var choices := _build_map_buttons()
 	call_deferred("_focus_map_buttons_deferred")
 	_update_map_graph(choices)
-	var display_floor: int = min(floor_index + 1, max_floors)
+	var display_floor: int = min(run.floor_index + 1, max_floors)
 	floor_label.text = "Floor %d/%d" % [display_floor, max_floors]
 	_update_seed_display()
 	map_preview_active = false
@@ -886,8 +827,7 @@ func _set_board_paused(paused: bool) -> void:
 	var mode: ProcessMode = PROCESS_MODE_DISABLED if paused else PROCESS_MODE_INHERIT
 	paddle.process_mode = mode
 	bricks_root.process_mode = mode
-	for ball: Node in active_balls:
-		ball.process_mode = mode
+	combat.process_mode = mode
 
 func _open_preview() -> bool:
 	if _actions_blocked() or state in [GameState.GAME_OVER, GameState.VICTORY]:
@@ -960,7 +900,7 @@ func _apply_persist_checkbox_style() -> void:
 
 func _build_map_buttons() -> Array[Dictionary]:
 	_clear_map_buttons()
-	var choices: Array[Dictionary] = map_manager.build_room_choices(floor_index, max_combat_floors)
+	var choices: Array[Dictionary] = map_manager.build_room_choices(run.floor_index, max_combat_floors)
 	for choice in choices:
 		var room_type: String = String(choice.get("type", "combat"))
 		var room_id: String = String(choice.get("id", ""))
@@ -1083,13 +1023,13 @@ func _enter_room(room_type: String) -> void:
 		"victory":
 			assert(false, "Victory rooms should not be reachable from the map.")
 		"elite":
-			floor_index += 1
+			run.floor_index += 1
 			_transition_event("enter_room_elite")
 		"boss":
-			floor_index += 1
+			run.floor_index += 1
 			_transition_event("enter_room_boss")
 		_:
-			floor_index += 1
+			run.floor_index += 1
 			_transition_event("enter_room_combat")
 
 func _reveal_mystery_room() -> String:
@@ -1109,7 +1049,7 @@ func _start_boss() -> void:
 
 func _begin_encounter(is_elite: bool, is_boss: bool) -> void:
 	_hide_all_panels()
-	_clear_all_balls_for_new_layout()
+	_clear_active_balls()
 	post_clear_catch_active = false
 	if not _is_persist_enabled():
 		active_ball_mod = ""
@@ -1138,7 +1078,7 @@ func _begin_encounter(is_elite: bool, is_boss: bool) -> void:
 		info_label.text = "Boss fight. Plan carefully." if is_boss else "Plan your volley, then launch."
 	_reset_deck_for_next_floor()
 	current_is_boss = is_boss
-	var config := encounter_manager.build_config_from_floor(floor_index, is_elite, is_boss)
+	var config := encounter_manager.build_config_from_floor(run.floor_index, is_elite, is_boss)
 	_apply_act_config_to_encounter(config, is_elite, is_boss, active_act_config)
 	if practice_mode and _practice_layout_id != "":
 		config.pattern_id = _practice_layout_id
@@ -1156,20 +1096,14 @@ func _start_turn() -> void:
 	if not encounter_has_launched:
 		App.stop_rest_music()
 		App.start_menu_music()
-	energy = max_energy
-	block = 0
-	volley_damage_bonus = 0
-	volley_ball_bonus = volley_ball_bonus_base
-	if not encounter_has_launched and pending_next_encounter_bonus_balls > 0:
-		volley_ball_bonus += pending_next_encounter_bonus_balls
-		pending_next_encounter_bonus_balls = 0
-	volley_ball_reserve = 0
+	run.begin_turn()
+	combat.begin_turn(run.volley_ball_bonus_base + pending_next_encounter_bonus_balls)
+	pending_next_encounter_bonus_balls = 0
 	parry_wound_active = false
 	riposte_wound_active = false
 	_update_reserve_indicator()
-	volley_ball_speed_multiplier = 1.0
 	_apply_paddle_buffs()
-	deck_manager.draw_cards(starting_hand_size)
+	deck_manager.draw_cards(run.starting_hand_size)
 	_refresh_hand()
 	_refresh_mod_buttons()
 	_update_labels()
@@ -1180,11 +1114,9 @@ func _end_turn() -> void:
 	if state != GameState.PLANNING:
 		return
 	_discard_hand()
-	var incoming: int = max(0, encounter_manager.calculate_threat(act_threat_multiplier) - block)
-	hp -= incoming
-	hp = max(0, hp)
+	var incoming: int = run.apply_threat(encounter_manager.calculate_threat(act_threat_multiplier))
 	info_label.text = "You take %d damage." % incoming
-	if hp <= 0:
+	if run.hp <= 0:
 		_transition_event("planning_lose")
 		return
 	_start_turn()
@@ -1193,67 +1125,39 @@ func _launch_volley() -> void:
 	encounter_has_launched = true
 	App.stop_menu_music()
 	App.start_combat_music()
-	var total_balls: int = 1 + volley_ball_bonus
-	volley_ball_reserve = max(0, total_balls - 1)
-	_update_reserve_indicator()
-	reserve_launch_cooldown = 0.1
+	combat.reserve = combat.extra_balls
 	_spawn_volley_ball()
 	info_label.text = "Volley in motion."
 	_update_volley_prompt_visibility()
 
 func _launch_reserve_ball() -> void:
-	if state != GameState.VOLLEY:
+	if state != GameState.VOLLEY or not combat.can_launch_reserve():
 		return
-	if volley_ball_reserve <= 0:
-		return
-	reserve_launch_cooldown = 0.1
-	volley_ball_reserve -= 1
-	_update_reserve_indicator()
+	combat.reserve -= 1
 	_spawn_volley_ball()
 	info_label.text = "Extra ball launched."
 
 func _spawn_volley_ball() -> void:
-	var ball: CharacterBody2D = ball_scene.instantiate() as CharacterBody2D
-	ball.add_to_group("volley_balls")
-	ball.paddle_path = NodePath("../Paddle")
-	ball.damage = 1 + volley_damage_bonus
-	var speed_multiplier: float = volley_ball_speed_multiplier
+	var speed_factor: float = act_ball_speed_multiplier * App.get_ball_speed_multiplier()
 	if encounter_speed_boost:
-		speed_multiplier *= 1.25
-	speed_multiplier *= App.get_ball_speed_multiplier()
-	speed_multiplier *= act_ball_speed_multiplier
-	ball.speed *= speed_multiplier
-	if ball.has_method("set_mod_colors"):
-		ball.set_mod_colors(ball_mod_colors)
-	if ball.has_method("set_ball_mod"):
-		ball.set_ball_mod(active_ball_mod)
-	else:
-		ball.ball_mod = active_ball_mod
-	add_child(ball)
-	ball.global_position = paddle.global_position + BALL_SPAWN_OFFSET
-	ball.launch_with_angle(0.0)
-	ball.lost.connect(_on_ball_lost)
-	ball.caught.connect(_on_ball_caught)
-	ball.mod_consumed.connect(_on_ball_mod_consumed)
-	active_balls.append(ball)
+		speed_factor *= 1.25
+	combat.launch(paddle.global_position + BALL_SPAWN_OFFSET, speed_factor, active_ball_mod, ball_mod_colors)
+	_update_reserve_indicator()
 	Input.set_mouse_mode(Input.MOUSE_MODE_HIDDEN)
 
-
 func _on_ball_lost(ball: Node) -> void:
-	active_balls.erase(ball)
-	if is_instance_valid(ball):
-		ball.queue_free()
+	combat.retire(ball)
 	if post_clear_catch_active:
 		return
 	encounter_manager.regen_bricks_on_drop()
 	if current_is_boss and encounter_manager:
 		if encounter_manager.drop_bricks_one_row(paddle.position.y + BALL_SPAWN_OFFSET.y - 16.0):
 			App.play_boss_drop_sfx(boss_drop_player)
-	if active_balls.is_empty():
+	if combat.active_balls.is_empty():
 		if encounter_manager.check_victory():
 			_end_encounter()
 			return
-		if volley_ball_reserve > 0:
+		if combat.reserve > 0:
 			info_label.text = "Press Space to launch the next ball or Enter to end the volley."
 			return
 		_apply_volley_threat()
@@ -1282,13 +1186,11 @@ func _apply_catch_rewards(ball: Node) -> void:
 			if rect_value is ColorRect and rect_value != null:
 				ball_color = (rect_value as ColorRect).color
 	ball_color.a = 1.0
-	active_balls.erase(ball)
-	if is_instance_valid(ball):
-		ball.queue_free()
+	combat.retire(ball)
 	_spawn_catch_particles(catch_pos, ball_color)
 	_show_toast(CATCH_TOAST, Color(1.0, 0.9, 0.2, 1.0), 1.6)
 	if is_bounce_ball:
-		hp = min(max_hp, hp + BOUNCE_CATCH_HEAL_AMOUNT)
+		run.hp = min(run.max_hp, run.hp + BOUNCE_CATCH_HEAL_AMOUNT)
 		_update_labels()
 	else:
 		pending_next_encounter_bonus_balls += 1
@@ -1342,11 +1244,11 @@ func _spawn_catch_particles(center: Vector2, color: Color) -> void:
 func _forfeit_volley() -> void:
 	if state != GameState.VOLLEY:
 		return
-	if not active_balls.is_empty():
+	if not combat.active_balls.is_empty():
 		return
-	if volley_ball_reserve <= 0:
+	if combat.reserve <= 0:
 		return
-	volley_ball_reserve = 0
+	combat.reserve = 0
 	_update_reserve_indicator()
 	_apply_volley_threat()
 
@@ -1361,13 +1263,8 @@ func _confirm_forfeit_volley() -> void:
 
 func _apply_volley_threat() -> void:
 	_discard_hand()
-	var threat: int = 0
-	if encounter_manager:
-		threat = encounter_manager.calculate_threat(act_threat_multiplier)
-	var incoming: int = max(0, threat - block)
-	hp -= incoming
-	hp = max(0, hp)
-	if hp <= 0:
+	var incoming: int = run.apply_threat(encounter_manager.calculate_threat(act_threat_multiplier))
+	if run.hp <= 0:
 		_transition_event("volley_lose")
 		return
 	info_label.text = "Ball lost. You take %d damage." % incoming
@@ -1392,6 +1289,8 @@ func _end_encounter() -> void:
 	App.stop_combat_music()
 	_hide_all_panels()
 	post_clear_catch_active = true
+	combat.reserve = 0
+	_update_reserve_indicator()
 	var win_event: String = "volley_win"
 	if state == GameState.GAME_OVER:
 		win_event = "resurrect"
@@ -1402,7 +1301,7 @@ func _end_encounter() -> void:
 		_end_encounter_in_progress = false
 		App.end_run_to_menu()
 		return
-	gold += _get_encounter_gold_reward()
+	run.gold += _get_encounter_gold_reward()
 	_update_labels()
 	if current_is_boss:
 		if map_manager != null and map_manager.has_acts():
@@ -1452,8 +1351,8 @@ func _play_planning_victory_message(message: String) -> void:
 	await _show_toast(message, Color(1.0, 0.9, 0.2, 1.0), 2.0)
 
 func _apply_victory_revive() -> void:
-	hp = max(0, hp)
-	hp = min(max_hp, hp + VICTORY_REVIVE_HP_BONUS)
+	run.hp = max(0, run.hp)
+	run.hp = min(run.max_hp, run.hp + VICTORY_REVIVE_HP_BONUS)
 	_update_labels()
 	_show_toast(VICTORY_REVIVE_TOAST, Color(1.0, 0.9, 0.2, 1.0), 2.0)
 
@@ -1602,9 +1501,9 @@ func _show_shop() -> void:
 	_update_volley_prompt_visibility()
 
 func _apply_shop_entry_bonus() -> void:
-	if shop_entry_card_bonus <= 0:
+	if run.shop_entry_card_bonus <= 0:
 		return
-	_add_shop_entry_offers(shop_entry_card_bonus, "Shop bonus")
+	_add_shop_entry_offers(run.shop_entry_card_bonus, "Shop bonus")
 
 func _add_shop_entry_offers(amount: int, label_prefix: String) -> void:
 	if amount <= 0:
@@ -1709,7 +1608,7 @@ func _shop_callbacks() -> Dictionary:
 func _get_discounted_shop_price(price: int) -> int:
 	if price <= 0:
 		return price
-	return max(1, int(round(float(price) * shop_discount_multiplier)))
+	return max(1, int(round(float(price) * run.shop_discount_multiplier)))
 
 func _configure_shop_manager() -> void:
 	if shop_manager == null:
@@ -1749,10 +1648,10 @@ func _configure_shop_manager() -> void:
 	shop_manager.set_callbacks(_shop_callbacks())
 
 func _can_afford(price: int) -> bool:
-	return gold >= price
+	return run.gold >= price
 
 func _spend_gold(price: int) -> void:
-	gold -= price
+	run.gold -= price
 
 func _set_info_text(text: String) -> void:
 	info_label.text = text
@@ -1764,65 +1663,65 @@ func _get_deck_size() -> int:
 
 func _upgrade_starting_hand(bonus: int) -> int:
 	if shop_max_hand_size > 0:
-		starting_hand_size = min(starting_hand_size + bonus, shop_max_hand_size)
+		run.starting_hand_size = min(run.starting_hand_size + bonus, shop_max_hand_size)
 	else:
-		starting_hand_size += bonus
-	return starting_hand_size
+		run.starting_hand_size += bonus
+	return run.starting_hand_size
 
 func _get_starting_hand_size() -> int:
-	return starting_hand_size
+	return run.starting_hand_size
 
 func _apply_vitality(max_bonus: int, heal: int) -> int:
-	max_hp += max_bonus
-	hp = min(max_hp, hp + heal)
-	return max_hp
+	run.max_hp += max_bonus
+	run.hp = min(run.max_hp, run.hp + heal)
+	return run.max_hp
 
 func _apply_max_energy_buff(bonus: int) -> int:
-	max_energy_bonus = min(2, max_energy_bonus + bonus)
-	max_energy = base_max_energy + max_energy_bonus
-	energy = min(max_energy, energy)
-	return max_energy
+	run.max_energy_bonus = min(2, run.max_energy_bonus + bonus)
+	run.max_energy = run.base_max_energy + run.max_energy_bonus
+	run.energy = min(run.max_energy, run.energy)
+	return run.max_energy
 
 func _get_max_energy_bonus() -> int:
-	return max_energy_bonus
+	return run.max_energy_bonus
 
 func _apply_paddle_width_buff(bonus: float) -> float:
-	base_paddle_half_width += bonus
+	run.base_paddle_half_width += bonus
 	if paddle_buff_turns > 0:
 		paddle.set_half_width(paddle.half_width + bonus)
 	else:
-		paddle.set_half_width(base_paddle_half_width)
-	return base_paddle_half_width
+		paddle.set_half_width(run.base_paddle_half_width)
+	return run.base_paddle_half_width
 
 func _apply_paddle_speed_buff(bonus_percent: float) -> float:
 	var multiplier: float = 1.0 + (bonus_percent / 100.0)
-	base_paddle_speed *= multiplier
+	run.base_paddle_speed *= multiplier
 	if paddle_speed_buff_turns > 0:
-		paddle.speed = base_paddle_speed * paddle_speed_multiplier
+		paddle.speed = run.base_paddle_speed * paddle_speed_multiplier
 	else:
-		paddle.speed = base_paddle_speed
-	return base_paddle_speed
+		paddle.speed = run.base_paddle_speed
+	return run.base_paddle_speed
 
 func _apply_reserve_ball_buff(bonus: int) -> int:
-	volley_ball_bonus_base = min(1, volley_ball_bonus_base + bonus)
-	return volley_ball_bonus_base
+	run.volley_ball_bonus_base = min(1, run.volley_ball_bonus_base + bonus)
+	return run.volley_ball_bonus_base
 
 func _get_reserve_ball_bonus() -> int:
-	return volley_ball_bonus_base
+	return run.volley_ball_bonus_base
 
 func _apply_shop_discount(percent: float) -> void:
 	if percent <= 0.0:
 		return
 	var multiplier: float = 1.0 - (percent / 100.0)
-	shop_discount_multiplier *= max(0.0, multiplier)
+	run.shop_discount_multiplier *= max(0.0, multiplier)
 	_configure_shop_manager()
 	_build_shop_buttons()
 
 func _apply_shop_entry_cards(amount: int) -> int:
-	shop_entry_card_bonus += amount
+	run.shop_entry_card_bonus += amount
 	if state == GameState.SHOP:
 		_add_shop_entry_offers(amount, "Shop Scribe")
-	return shop_entry_card_bonus
+	return run.shop_entry_card_bonus
 
 func _show_rest() -> void:
 	App.stop_menu_music()
@@ -1951,7 +1850,7 @@ func _apply_treasure_rewards(rewards: Array[Dictionary]) -> void:
 		var reward_type := String(reward.get("type", ""))
 		match reward_type:
 			"gold":
-				gold += int(reward.get("amount", 0))
+				run.gold += int(reward.get("amount", 0))
 			"mod":
 				var mod_id := String(reward.get("mod_id", ""))
 				if mod_id != "":
@@ -2090,12 +1989,12 @@ func apply_gameplay_settings() -> void:
 	if paddle_speed_setting_multiplier <= 0.0:
 		paddle_speed_setting_multiplier = 1.0
 	var was_buffed: bool = paddle_speed_buff_turns > 0
-	base_paddle_speed = base_paddle_speed / paddle_speed_setting_multiplier * new_multiplier
+	run.base_paddle_speed = run.base_paddle_speed / paddle_speed_setting_multiplier * new_multiplier
 	paddle_speed_setting_multiplier = new_multiplier
 	if was_buffed:
-		paddle.speed = base_paddle_speed * paddle_speed_multiplier
+		paddle.speed = run.base_paddle_speed * paddle_speed_multiplier
 	else:
-		paddle.speed = base_paddle_speed
+		paddle.speed = run.base_paddle_speed
 
 func on_menu_opened() -> void:
 	hud.visible = false
@@ -2105,23 +2004,7 @@ func on_menu_closed() -> void:
 	hud.visible = true
 
 func _clear_active_balls() -> void:
-	for ball in active_balls:
-		if is_instance_valid(ball):
-			ball.queue_free()
-	active_balls.clear()
-	volley_ball_reserve = 0
-	_update_reserve_indicator()
-
-func _clear_all_balls_for_new_layout() -> void:
-	if get_tree() == null:
-		_clear_active_balls()
-		return
-	var balls: Array[Node] = get_tree().get_nodes_in_group("balls")
-	for ball in balls:
-		if ball != null and is_instance_valid(ball):
-			ball.queue_free()
-	active_balls.clear()
-	volley_ball_reserve = 0
+	combat.clear()
 	_update_reserve_indicator()
 
 func _on_bricks_root_child_entered_tree(node: Node) -> void:
@@ -2177,10 +2060,10 @@ func _play_card(instance_id: int) -> void:
 		_show_toast("Riposte requires a Parry in hand.", Color(1, 1, 1, 1), 1.6)
 		return
 	var cost: int = card_data[card_id]["cost"]
-	if energy < cost:
+	if run.energy < cost:
 		info_label.text = "Not enough energy."
 		return
-	energy -= cost
+	run.energy -= cost
 	var should_discard: bool = _apply_card_effect(card_id, instance_id)
 	if unlock_manager != null:
 		var newly_unlocked: Array[String] = unlock_manager.record_card_played(card_id)
@@ -2275,11 +2158,11 @@ func _apply_paddle_buffs() -> void:
 	if paddle_buff_turns > 0:
 		paddle_buff_turns -= 1
 		if paddle_buff_turns == 0:
-			paddle.set_half_width(base_paddle_half_width)
+			paddle.set_half_width(run.base_paddle_half_width)
 	if paddle_speed_buff_turns > 0:
 		paddle_speed_buff_turns -= 1
 		if paddle_speed_buff_turns == 0:
-			paddle.speed = base_paddle_speed
+			paddle.speed = run.base_paddle_speed
 
 func _add_card_to_deck(card_id: String) -> void:
 	deck_manager.add_card(card_id)
@@ -2290,15 +2173,15 @@ func _update_labels() -> void:
 		draw_count = deck_manager.deck.size()
 	var threat: int = encounter_manager.calculate_threat(act_threat_multiplier)
 	hud_controller.update_labels(
-		energy,
-		max_energy,
+		run.energy,
+		run.max_energy,
 		draw_count,
 		deck_manager.discard_pile.size(),
-		hp,
-		max_hp,
-		gold,
+		run.hp,
+		run.max_hp,
+		run.gold,
 		threat,
-		floor_index,
+		run.floor_index,
 		max_floors
 	)
 
@@ -2367,14 +2250,8 @@ func _select_ball_mod(mod_id: String) -> void:
 	_apply_ball_mod_to_active_balls()
 
 func _apply_ball_mod_to_active_balls() -> void:
-	for ball in active_balls:
-		if is_instance_valid(ball):
-			if ball.has_method("set_mod_colors"):
-				ball.set_mod_colors(ball_mod_colors)
-			if ball.has_method("set_ball_mod"):
-				ball.set_ball_mod(active_ball_mod)
-			else:
-				ball.ball_mod = active_ball_mod
+	for ball: Ball in combat.active_balls:
+		ball.set_ball_mod(active_ball_mod)
 
 func _is_persist_enabled() -> bool:
 	if mods_persist_checkbox:

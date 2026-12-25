@@ -12,6 +12,6 @@ func apply(main: Node, instance_id: int) -> bool:
 				break
 	if wound_instance_id != -1:
 		main.deck_manager.remove_card_instance_from_all(wound_instance_id, true)
-		main.energy += 2
+		main.run.energy += 2
 		main.info_label.text = "Wound removed. +2 energy."
 	return true
