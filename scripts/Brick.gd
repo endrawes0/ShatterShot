@@ -75,6 +75,8 @@ func apply_damage(amount: int) -> void:
 	apply_damage_with_overkill(amount)
 
 func apply_damage_with_overkill(amount: int, normal: Vector2 = Vector2.ZERO, ignore_shield: bool = false) -> int:
+	if hp <= 0:
+		return 0
 	if is_armor_core and core_locked:
 		emit_signal("core_blocked_hit", self)
 		return 0

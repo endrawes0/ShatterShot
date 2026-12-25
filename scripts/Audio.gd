@@ -129,7 +129,7 @@ func _load_audio_stream(path: String) -> AudioStream:
 	return loaded as AudioStream
 
 func _start_music_with_config(key: String) -> void:
-	await _stop_other_music(key)
+	_stop_other_music(key)
 	var track := _get_music_track(key)
 	_start_music(key, track)
 
@@ -141,15 +141,9 @@ func _all_music_keys() -> Array[String]:
 	return [MUSIC_MENU, MUSIC_COMBAT, MUSIC_SHOP, MUSIC_REST]
 
 func _stop_other_music(active_key: String) -> void:
-	var tweens: Array[Tween] = []
 	for key in _all_music_keys():
-		if key == active_key:
-			continue
-		var track := _get_music_track(key)
-		tweens.append(_stop_music(key, track))
-	for tween in tweens:
-		if tween.is_running():
-			await tween.finished
+		if key != active_key and _music_should_play.get(key, false):
+			_stop_music_with_config(key)
 
 func _get_music_track(key: String) -> MusicTrackConfig:
 	if _music_config == null:
@@ -173,12 +167,12 @@ func _start_music(key: String, track: MusicTrackConfig) -> void:
 	_ensure_music_player(key, track.stream)
 	_fade_in_music(key, fade_in)
 
-func _stop_music(key: String, track: MusicTrackConfig) -> Tween:
+func _stop_music(key: String, track: MusicTrackConfig) -> void:
 	_music_should_play[key] = false
 	if track == null:
-		return _create_instant_tween()
+		return
 	var fade_out: float = max(0.0, track.fade_out)
-	return _fade_out_music(key, fade_out)
+	_fade_out_music(key, fade_out)
 
 func _ensure_music_player(key: String, stream: AudioStream) -> AudioStreamPlayer:
 	var player := _get_music_player(key)
@@ -228,19 +222,19 @@ func _fade_in_music(key: String, duration: float) -> void:
 	if not player.playing:
 		player.volume_db = -80.0
 		player.play()
-	elif player.volume_db > -40.0:
+	elif is_zero_approx(player.volume_db):
 		return
 	var tween := create_tween()
 	tween.tween_property(player, "volume_db", 0.0, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	_music_tweens[key] = tween
 
-func _fade_out_music(key: String, duration: float) -> Tween:
+func _fade_out_music(key: String, duration: float) -> void:
 	var player := _get_music_player(key)
 	if player == null:
-		return _create_instant_tween()
+		return
 	if not player.playing:
 		player.stop()
-		return _create_instant_tween()
+		return
 	_kill_music_tween(key)
 	var tween := create_tween()
 	tween.tween_property(player, "volume_db", -80.0, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
@@ -250,18 +244,12 @@ func _fade_out_music(key: String, duration: float) -> Tween:
 			player.volume_db = 0.0
 	)
 	_music_tweens[key] = tween
-	return tween
 
 func _kill_music_tween(key: String) -> void:
 	var tween: Tween = _music_tweens.get(key)
 	if tween and tween.is_running():
 		tween.kill()
 	_music_tweens.erase(key)
-
-func _create_instant_tween() -> Tween:
-	var tween := create_tween()
-	tween.tween_interval(0.0)
-	return tween
 
 func _apply_audio_settings() -> void:
 	_apply_bus_volume("Master", _settings_audio_master)

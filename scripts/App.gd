@@ -47,10 +47,6 @@ func _ready() -> void:
 	_ensure_unlock_manager()
 	_refresh_layout_cache()
 	_connect_window_signals()
-	start_menu_music()
-	var current: Node = get_tree().current_scene
-	if current and current.scene_file_path == "res://scenes/MainMenu.tscn":
-		menu_instance = current
 
 func _ensure_spacebar_not_ui_select() -> void:
 	if not InputMap.has_action("ui_select"):

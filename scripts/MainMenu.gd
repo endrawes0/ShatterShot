@@ -34,6 +34,8 @@ var _menu_palette: Array[Color] = [
 ]
 
 func _ready() -> void:
+	App.menu_instance = self
+	App.start_menu_music()
 	start_button.pressed.connect(_open_seed_dialog)
 	continue_button.pressed.connect(_continue_or_practice)
 	if end_button:
@@ -46,9 +48,6 @@ func _ready() -> void:
 	if seed_dialog:
 		seed_dialog.dialog_hide_on_ok = false
 		seed_dialog.confirmed.connect(_start_game)
-		var ok_button: Button = seed_dialog.get_ok_button()
-		if ok_button:
-			ok_button.pressed.connect(_start_game)
 	if seed_input:
 		seed_input.text_changed.connect(_on_seed_text_changed)
 	_layout_button_group = ButtonGroup.new()
@@ -152,9 +151,6 @@ func _setup_practice_dialog() -> void:
 		return
 	practice_dialog.dialog_hide_on_ok = false
 	practice_dialog.confirmed.connect(_start_practice)
-	var ok_button: Button = practice_dialog.get_ok_button()
-	if ok_button:
-		ok_button.pressed.connect(_start_practice)
 	if practice_room_type_option:
 		practice_room_type_option.clear()
 		practice_room_type_option.add_item("Combat", 0)

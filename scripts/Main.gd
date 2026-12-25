@@ -248,6 +248,7 @@ var post_clear_catch_active: bool = false
 var pending_next_encounter_bonus_balls: int = 0
 
 func _init() -> void:
+	add_child(state_manager)
 	state_manager.state_changed.connect(_on_state_changed)
 	state_manager.set_initial_state(GameState.MAIN_MENU)
 	state = state_manager.current_state()
