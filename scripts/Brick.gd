@@ -31,6 +31,11 @@ var is_armor_core: bool = false
 var core_cluster_id: int = -1
 var core_locked: bool = false
 var suppress_curse_on_destroy: bool = false
+# Specials occupy the left badge. Moving rows and rotating rails are board rules.
+enum Special { NONE, EXPLOSIVE, LINKED, REINFORCEMENT }
+var special: Special = Special.NONE
+var link: Node = null
+var link_color: Color = Color.WHITE
 var bonus_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var shards: BrickShards
 
@@ -56,6 +61,14 @@ func setup(new_hp: int, color: Color, data: Dictionary = {}) -> void:
 	if indicators != null:
 		indicators.queue_redraw()
 	_update_label()
+
+func set_special(kind: Special) -> void:
+	special = kind
+	indicators.queue_redraw()
+
+func set_rail(side: String) -> void:
+	shielded_sides = [] if side.is_empty() else [side]
+	indicators.queue_redraw()
 
 func apply_damage(amount: int) -> void:
 	apply_damage_with_overkill(amount)
@@ -93,6 +106,9 @@ func on_ball_drop() -> void:
 		_update_label()
 
 func restore_to_max() -> void:
+	# Locked cores heal surviving guards without undoing uncapped drop growth.
+	if hp <= 0 or hp >= max_hp:
+		return
 	hp = max_hp
 	_update_label()
 
@@ -113,8 +129,11 @@ func is_shielded(normal: Vector2) -> bool:
 
 func _draw_indicators() -> void:
 	# Reserve the middle for HP even when every modifier is active.
+	if special != Special.NONE:
+		_draw_special()
 	if regen_on_drop:
-		indicators.draw_texture_rect(REGEN_ICON, Rect2(4, 4, 16, 16), false)
+		var size: float = 16.0 if special == Special.NONE else 10.0
+		indicators.draw_texture_rect(REGEN_ICON, Rect2(20 - size, 20 - size, size, size), false)
 	if is_cursed:
 		indicators.draw_texture_rect(CURSE_ICON, Rect2(44, 4, 16, 16), false)
 	if is_armor_core:
@@ -126,6 +145,23 @@ func _draw_indicators() -> void:
 			"right": _draw_rail(Vector2(63, 1), Vector2(63, 23))
 			"top": _draw_rail(Vector2(1, 1), Vector2(63, 1))
 			"bottom": _draw_rail(Vector2(1, 23), Vector2(63, 23))
+
+func _draw_special() -> void:
+	var center: Vector2 = Vector2(11, 12) if not regen_on_drop else Vector2(8, 8)
+	var radius: float = 8.0 if not regen_on_drop else 5.0
+	indicators.draw_circle(center, radius, Color("10172d"))
+	var arm: float = radius * 0.64
+	match special:
+		Special.EXPLOSIVE:
+			for i: int in 4:
+				var axis: Vector2 = Vector2.RIGHT.rotated(i * PI / 4.0) * arm
+				indicators.draw_line(center - axis, center + axis, Color("ffb34d"), 1.6)
+		Special.LINKED:
+			for side: int in [-1, 1]:
+				indicators.draw_circle(center + Vector2(side * arm * 0.44, 0), arm * 0.58, link_color, false, 1.5)
+		Special.REINFORCEMENT:
+			for axis: Vector2 in [Vector2.RIGHT, Vector2.UP]:
+				indicators.draw_line(center - axis * arm, center + axis * arm, Color("84ffcb"), 2.5)
 
 func _draw_rail(start: Vector2, end: Vector2) -> void:
 	var inset: Vector2 = (end - start).normalized() * 3.0
