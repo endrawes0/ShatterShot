@@ -1150,6 +1150,7 @@ func _on_ball_lost(ball: Node) -> void:
 	if post_clear_catch_active:
 		return
 	encounter_manager.regen_bricks_on_drop()
+	_update_labels()
 	if current_is_boss and encounter_manager:
 		if encounter_manager.drop_bricks_one_row(paddle.position.y + BALL_SPAWN_OFFSET.y - 16.0):
 			App.play_boss_drop_sfx(boss_drop_player)
@@ -1459,13 +1460,9 @@ func _on_reward_selected(card_id: String) -> void:
 	_go_to_map()
 
 func test_lab_pass_level() -> void:
-	if _end_encounter_in_progress:
+	if _end_encounter_in_progress or state not in [GameState.PLANNING, GameState.VOLLEY, GameState.GAME_OVER]:
 		return
-	if bricks_root != null:
-		for child in bricks_root.get_children():
-			child.queue_free()
-	if state == GameState.GAME_OVER or state == GameState.VICTORY:
-		state_manager.transition_to(GameState.PLANNING, {"resume": true})
+	encounter_manager.clear_bricks()
 	_end_encounter()
 
 func _show_shop() -> void:

@@ -1,10 +1,10 @@
 extends StaticBody2D
 
+signal threat_changed(delta: int)
 signal destroyed(brick: Node)
 signal damaged(brick: Node)
 signal core_blocked_hit(brick: Node)
 
-const HIT_PARTICLE_SCENE := preload("res://scenes/HitParticle.tscn")
 const BOUNCE_BALL_SCENE := preload("res://scenes/BounceBall.tscn")
 
 const CURSE_ICON: Texture2D = preload("res://assets/icons/curse.svg")
@@ -16,7 +16,12 @@ const EXPOSED_CORE: Texture2D = preload("res://assets/icons/exposed.svg")
 @onready var hp_label: Label = $Rect/HpLabel
 @onready var indicators: Control = $Rect/Indicators
 
-var hp: int = 1
+var hp: int = 1:
+	set(value):
+		var previous: int = hp
+		hp = maxi(0, value)
+		if hp != previous:
+			threat_changed.emit(hp - previous)
 var max_hp: int = 1
 var shielded_sides: Array = []
 var regen_on_drop: bool = false
@@ -27,10 +32,9 @@ var core_cluster_id: int = -1
 var core_locked: bool = false
 var suppress_curse_on_destroy: bool = false
 var bonus_rng: RandomNumberGenerator = RandomNumberGenerator.new()
-var particle_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var shards: BrickShards
 
 func _ready() -> void:
-	particle_rng.randomize()
 	indicators.draw.connect(_draw_indicators)
 
 func setup(new_hp: int, color: Color, data: Dictionary = {}) -> void:
@@ -60,7 +64,8 @@ func apply_damage_with_overkill(amount: int, normal: Vector2 = Vector2.ZERO, ign
 	if hp <= 0:
 		return 0
 	if is_armor_core and core_locked:
-		emit_signal("core_blocked_hit", self)
+		core_blocked_hit.emit(self)
+		damaged.emit(self)
 		return 0
 	if _is_shielded(normal, ignore_shield):
 		return 0
@@ -68,7 +73,6 @@ func apply_damage_with_overkill(amount: int, normal: Vector2 = Vector2.ZERO, ign
 	var hp_before: int = hp
 	hp -= damage
 	if hp <= 0:
-		hp = 0
 		_spawn_hit_particles(_destroy_particle_count(damage))
 		_spawn_bounce_particle()
 		emit_signal("destroyed", self)
@@ -141,32 +145,8 @@ func set_core_locked(locked: bool) -> void:
 		indicators.queue_redraw()
 
 func _spawn_hit_particles(count: int) -> void:
-	if rect == null:
-		return
-	var parent_node := get_parent()
-	if parent_node == null:
-		return
-	var scaled_count: int = App.get_vfx_count(count)
-	if scaled_count <= 0:
-		return
-	for _i in range(scaled_count):
-		var particle := HIT_PARTICLE_SCENE.instantiate()
-		if particle == null:
-			continue
-		parent_node.add_child(particle)
-		if particle is Node2D:
-			var node: Node2D = particle as Node2D
-			var offset := Vector2(
-				particle_rng.randf_range(-10.0, 10.0),
-				particle_rng.randf_range(-8.0, 8.0)
-			)
-			node.global_position = global_position + offset
-		if particle.has_method("setup"):
-			var velocity := Vector2(
-				particle_rng.randf_range(-120.0, 120.0),
-				particle_rng.randf_range(-320.0, 120.0)
-			)
-			particle.call("setup", rect.color, velocity)
+	if shards != null:
+		shards.burst(position, rect.color, count)
 
 func _spawn_bounce_particle() -> void:
 	if bonus_rng.randf() > 0.1:

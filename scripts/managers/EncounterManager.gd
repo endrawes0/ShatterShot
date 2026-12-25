@@ -6,6 +6,8 @@ const VARIANT_POLICY_SCRIPT := preload("res://scripts/data/VariantPolicy.gd")
 
 signal encounter_started(config: EncounterConfig)
 
+var _threat: int = 0
+var _shards: BrickShards
 var bricks_root: Node2D
 var brick_scene: PackedScene
 var brick_size: Vector2
@@ -74,33 +76,27 @@ func build_config_from_floor(floor_index: int, is_elite: bool, is_boss: bool) ->
 	return _materialize_config(base_config, floor_index, is_elite, is_boss)
 
 func start_encounter(config: EncounterConfig, on_brick_destroyed: Callable, on_brick_damaged: Callable) -> void:
-	_clear_bricks()
+	clear_bricks()
+	_shards = BrickShards.new()
 	_build_bricks(config, on_brick_destroyed, on_brick_damaged)
+	bricks_root.add_child(_shards)
 	encounter_started.emit(config)
 
 func get_bricks() -> Array[Node]:
-	var valid: Array[Node] = []
-	for brick in bricks:
-		if is_instance_valid(brick):
-			valid.append(brick)
-	bricks = valid
 	return bricks.duplicate()
 
 func calculate_threat(multiplier: float = 1.0) -> int:
-	if bricks.is_empty():
-		return 0
-	var total: int = 0
-	for brick in get_bricks():
-		total += brick.get_threat()
-	return int(round(float(total) * max(0.0, multiplier)))
+	return roundi(float(_threat) * maxf(0.0, multiplier))
+
+func _on_threat_changed(delta: int) -> void:
+	_threat += delta
 
 func check_victory() -> bool:
-	return calculate_threat() <= 0
+	return bricks.is_empty()
 
 func regen_bricks_on_drop() -> void:
-	for brick in get_bricks():
-		if brick.has_method("on_ball_drop"):
-			brick.on_ball_drop()
+	for brick: Node in bricks:
+		brick.on_ball_drop()
 
 func _build_bricks(config: EncounterConfig, on_brick_destroyed: Callable, on_brick_damaged: Callable) -> void:
 	if bricks_root == null:
@@ -151,6 +147,7 @@ func _spawn_brick(row: int, col: int, _rows: int, cols: int, hp_value: int, colo
 	var y: float = start_y + row * (brick_size.y + brick_gap.y) + brick_size.y * 0.5
 	if brick is Node2D:
 		brick.position = Vector2(x, y)
+	brick.shards = _shards
 	brick.bonus_rng = bonus_rng
 	brick.add_to_group("bricks")
 	bricks_root.add_child(brick)
@@ -169,9 +166,12 @@ func _row_color(row: int) -> Color:
 		return Color(1, 1, 1)
 	return row_palette[row % row_palette.size()]
 
-func _clear_bricks() -> void:
+func clear_bricks() -> void:
 	if bricks_root == null:
 		return
+	for brick: Node in bricks:
+		brick.threat_changed.disconnect(_on_threat_changed)
+	_threat = 0
 	bricks.clear()
 	core_clusters.clear()
 	for child in bricks_root.get_children():
@@ -179,6 +179,8 @@ func _clear_bricks() -> void:
 
 func _register_brick(brick: Node) -> void:
 	bricks.append(brick)
+	_threat += brick.hp
+	brick.threat_changed.connect(_on_threat_changed)
 	if brick.has_signal("destroyed"):
 		brick.destroyed.connect(_on_brick_removed)
 	if brick.has_signal("core_blocked_hit"):

@@ -5,21 +5,17 @@ const BallModEffect = preload("res://scripts/ball_mods/BallModEffect.gd")
 const ExplosiveMod = preload("res://scripts/ball_mods/ExplosiveMod.gd")
 const SpikesMod = preload("res://scripts/ball_mods/SpikesMod.gd")
 const MiracleMod = preload("res://scripts/ball_mods/MiracleMod.gd")
-const GhostShape = preload("res://scripts/effects/GhostShape.gd")
 
 signal lost(ball: Node)
 signal mod_consumed(mod_id: String)
 signal caught(ball: Node)
 
 @export var speed: float = 320.0
-@export var paddle_path: NodePath
 
-@onready var paddle: Node2D = _resolve_paddle()
 @onready var bounce_player: AudioStreamPlayer = $BounceSfx
 @onready var rect: ColorRect = $Rect
 
 var launched: bool = false
-const OFFSET: Vector2 = Vector2(0, -32)
 var damage: int = 1
 const MAX_CONTACTS: int = 6
 var base_damage: int = 1
@@ -33,6 +29,8 @@ const GHOST_SPACING: float = 10.0
 const GHOST_LIFETIME: float = 0.22
 const GHOST_ALPHA: float = 0.45
 var mod_colors: Dictionary = {}
+const MAX_GHOSTS: int = 16
+var _trail: Array[Vector3] = [] # Local x, y, and remaining lifetime.
 var _ghost_last_pos: Vector2 = Vector2.ZERO
 
 func _enter_tree() -> void:
@@ -45,19 +43,12 @@ func _ready() -> void:
 	_ghost_last_pos = position
 
 func _physics_process(delta: float) -> void:
-	if not launched:
-		if paddle == null:
-			paddle = _resolve_paddle()
-			if paddle == null:
-				return
-		global_position = paddle.global_position + OFFSET
-		_ghost_last_pos = position
+	if not launched or is_queued_for_deletion():
 		return
-
 	_move_ball(delta)
 	if is_queued_for_deletion():
 		return
-	_update_ghosts()
+	_update_ghosts(delta)
 	if velocity.y > 0.0 and position.y > App.get_layout_size().y + 40:
 		var mod_effect: BallModEffect = active_mod_effect
 		if mod_effect != null and mod_effect.on_ball_lost(self):
@@ -140,6 +131,7 @@ func _hit_brick(brick: PhysicsBody2D, hit: KinematicCollision2D) -> void:
 
 func launch_with_angle(angle: float) -> void:
 	launched = true
+	_ghost_last_pos = position
 	base_damage = damage
 	velocity = Vector2(0, -1).rotated(angle) * speed
 
@@ -170,14 +162,6 @@ func set_mod_colors(colors: Dictionary) -> void:
 	mod_colors = colors
 	_update_ball_color()
 
-func _resolve_paddle() -> Node2D:
-	if paddle_path != NodePath(""):
-		var node := get_node_or_null(paddle_path)
-		if node is Node2D:
-			return node
-	var fallback := get_tree().root.find_child("Paddle", true, false)
-	return fallback if fallback is Node2D else null
-
 func _play_bounce_sfx() -> void:
 	App.play_bounce_sfx(bounce_player)
 
@@ -194,39 +178,39 @@ func _draw() -> void:
 	if rect == null:
 		return
 	var radius: float = rect.size.x * 0.5
+	for sample: Vector3 in _trail:
+		var offset: Vector2 = Vector2(sample.x, sample.y) - position
+		var tint: Color = Color(rect.color, GHOST_ALPHA * sample.z / GHOST_LIFETIME)
+		if rect.visible:
+			draw_rect(Rect2(offset - rect.size * 0.5, rect.size), tint)
+		else:
+			draw_circle(offset, radius, tint)
+	if rect.visible:
+		return
 	if App.get_vfx_enabled():
 		draw_circle(Vector2.ZERO, radius * 1.8, Color(rect.color, 0.14))
 	draw_circle(Vector2.ZERO, radius, rect.color, true, -1.0, true)
 	draw_circle(Vector2.ZERO, radius * 0.66, rect.color.lightened(0.5))
 	draw_circle(Vector2(-2, -2), radius * 0.35, Color.WHITE)
 
-func _update_ghosts() -> void:
-	if not App.get_vfx_enabled():
-		return
-	var intensity: float = App.get_vfx_intensity()
+func _update_ghosts(delta: float) -> void:
+	var intensity: float = App.get_vfx_intensity() if App.get_vfx_enabled() else 0.0
 	if intensity <= 0.0:
+		if not _trail.is_empty():
+			_trail.clear()
+			queue_redraw()
 		return
-	if _ghost_last_pos == Vector2.ZERO:
+	for i: int in _trail.size():
+		_trail[i].z -= delta
+	while not _trail.is_empty() and _trail[0].z <= 0.0:
+		_trail.pop_front()
+	var spacing: float = GHOST_SPACING / maxf(0.1, intensity)
+	if _ghost_last_pos.distance_squared_to(position) >= spacing * spacing:
+		if _trail.size() == MAX_GHOSTS:
+			_trail.pop_front()
+		_trail.append(Vector3(_ghost_last_pos.x, _ghost_last_pos.y, GHOST_LIFETIME))
 		_ghost_last_pos = position
-		return
-	var spacing: float = GHOST_SPACING / max(0.1, intensity)
-	if _ghost_last_pos.distance_to(position) < spacing:
-		return
-	_ghost_last_pos = position
-	_spawn_ghost()
-
-func _spawn_ghost() -> void:
-	var parent_node := get_parent()
-	if parent_node == null:
-		return
-	var ghost := GhostShape.new()
-	ghost.position = position
-	ghost.z_index = rect.z_index if rect else 0
-	parent_node.add_child(ghost)
-	var base_color := rect.color if rect else DEFAULT_MOD_COLOR
-	base_color.a = clampf(GHOST_ALPHA * App.get_vfx_intensity(), 0.0, 1.0)
-	var size: Vector2 = rect.size if rect else Vector2(16, 16)
-	ghost.setup(GhostShape.SHAPE_CIRCLE, size, base_color, GHOST_LIFETIME)
+	queue_redraw()
 
 func _trigger_explosion(center: Vector2) -> void:
 	var bricks: Array = get_tree().get_nodes_in_group("bricks")

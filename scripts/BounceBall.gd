@@ -10,6 +10,7 @@ func setup(color: Color, initial_velocity: Vector2) -> void:
 	if initial_velocity.length() > 0.0:
 		speed = initial_velocity.length()
 		velocity = initial_velocity
+		_ghost_last_pos = position
 		launched = true
 
 func _reset() -> void:

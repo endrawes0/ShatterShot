@@ -145,18 +145,13 @@ func _ready() -> void:
 	)
 	_connect_button("DebugPanel/VBox/ButtonColumns/RightColumn/ClearBricks", func() -> void:
 		_with_main(func(main_node: Node) -> void:
-			for child in main_node.bricks_root.get_children():
-				child.queue_free()
+			main_node.encounter_manager.clear_bricks()
+			main_node._update_labels()
 		)
 	)
 	_connect_button("DebugPanel/VBox/ButtonColumns/RightColumn/PassLevel", func() -> void:
 		_with_main(func(main_node: Node) -> void:
-			if main_node.has_method("test_lab_pass_level"):
-				main_node.call("test_lab_pass_level")
-				return
-			for child in main_node.bricks_root.get_children():
-				child.queue_free()
-			main_node._end_encounter()
+			main_node.test_lab_pass_level()
 		)
 	)
 	_connect_button("DebugPanel/VBox/ButtonColumns/RightColumn/BackMenu", func() -> void:

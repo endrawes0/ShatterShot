@@ -96,7 +96,27 @@ func update_labels(energy: int, max_energy: int, draw_count: int, discard_count:
 func refresh_hand(cards: Array, disabled: bool, on_pressed: Callable) -> void:
 	if hand_container == null:
 		return
-	populate_card_container(hand_container, cards, on_pressed, disabled)
+	var existing: Dictionary = {}
+	for child: Button in hand_container.get_children():
+		existing[child.get_meta("instance_id")] = child
+	for index: int in cards.size():
+		var card: Dictionary = cards[index]
+		var id: int = card.id
+		var button: Button = existing.get(id)
+		if button == null:
+			button = create_card_button(card.card_id)
+			button.set_meta("instance_id", id)
+			button.set_meta("card_id", card.card_id)
+			button.pressed.connect(on_pressed.bind(id))
+			hand_container.add_child(button)
+		else:
+			existing.erase(id)
+		button.disabled = disabled
+		if button.get_index() != index:
+			hand_container.move_child(button, index)
+	for stale: Button in existing.values():
+		hand_container.remove_child(stale)
+		stale.queue_free()
 
 func populate_card_container(container: Container, cards: Array, on_pressed: Callable = Callable(), disabled: bool = false, columns: int = 0) -> void:
 	_clear_container(container)

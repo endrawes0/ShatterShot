@@ -11,7 +11,7 @@ var locked_y: float = 0.0
 var reserve_count: int = 0
 var _motion: float = 0.0
 var _impact: Vector2 = Vector2.ZERO
-const COLLIDER_SEGMENTS: int = 256
+const COLLIDER_SEGMENTS: int = 64
 const RETURN_DURATION: float = 0.21
 
 func _ready() -> void:
