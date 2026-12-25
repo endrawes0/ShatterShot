@@ -13,19 +13,29 @@ static func hint(game: GameRun, instance: Dictionary, data: Dictionary) -> Dicti
 		reason = "Requires Parry in hand"
 	elif id == "what_doesnt_kill_us" and game.card_context.find_in_hand("wound") < 0:
 		reason = "Requires a Wound in hand"
+	elif id == "overclock" and game.card_context.overclock:
+		reason = "Overclock is already active"
+	elif id == "shield_bash" and run.block < 5:
+		reason = "Requires 5 block"
+	elif id == "purge" and not game.encounter_manager.bricks.any(func(brick: Node) -> bool: return brick.regen_on_drop):
+		reason = "No regenerating bricks"
 	if reason != "":
 		return {"allowed": false, "text": "%s   /   %s" % [data.name, reason]}
 	var energy: int = run.energy - cost
 	var value: int = data.get("power", 0)
 	var effect: String = data.desc
 	match id:
-		"guard":
+		"guard", "fortify", "quickdraw", "last_stand":
+			if id == "last_stand" and run.hp * 2 <= run.max_hp:
+				value *= 3
 			var threat: int = game.encounter_manager.calculate_threat(game.act_threat_multiplier)
 			effect = "Block %d → %d     Incoming %d → %d" % [run.block, run.block + value, maxi(0, threat - run.block), maxi(0, threat - run.block - value)]
-		"punch", "charge":
-			var damage: int = 1 + game.combat.damage_bonus
-			effect = "Damage %d → %d" % [damage, damage + value]
-		"twin":
+		"punch", "charge", "shield_bash":
+			var damage: int = (1 + game.combat.damage_bonus) * game.combat.damage_multiplier
+			effect = "Damage %d → %d" % [damage, damage + value * game.combat.damage_multiplier]
+			if id == "shield_bash":
+				effect += "   Block %d → %d" % [run.block, run.block - 5]
+		"twin", "barrage":
 			var count: int = 1 + game.combat.extra_balls
 			effect = "Launches %d → %d" % [count, count + value]
 		"rally":
@@ -34,6 +44,10 @@ static func hint(game: GameRun, instance: Dictionary, data: Dictionary) -> Dicti
 			effect = "Draw %d     Hand %d → %d" % [maxi(0, draw), deck.hand.size(), deck.hand.size() - 1 + maxi(0, draw)]
 		"focus", "what_doesnt_kill_us":
 			energy += value
+	if id in ["quickdraw", "fortify", "barrage"]:
+		effect += "   /   " + String(data.desc)
+	if data.get("exhaust", false):
+		effect += "   /   Exhausts"
 	return {"allowed": true, "text": "%s   /   Energy %d → %d     %s" % [data.name, run.energy, energy, effect]}
 
 static func animate_play(button: Button, destination: Vector2) -> void:

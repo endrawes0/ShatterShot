@@ -528,15 +528,19 @@ func _layout_hand_container() -> void:
 	var left_edge: float = (deck_rect.position.x + deck_rect.size.x) - hand_bar_rect.position.x + 12.0
 	var right_edge: float = discard_rect.position.x - hand_bar_rect.position.x - 12.0
 	var hand_width: float = max(0.0, right_edge - left_edge)
+	var count: int = hand_container.get_child_count()
+	var gap: int = 5 if count > 5 else 8
+	var card_width: float = minf(CARD_BUTTON_SIZE.x, floorf((hand_width - gap * (count - 1)) / maxi(1, count)))
+	for button: Button in hand_container.get_children():
+		button.custom_minimum_size.x = card_width
+		button.pivot_offset.x = card_width * 0.5
+	hand_container.add_theme_constant_override("separation", gap)
+	hand_container.alignment = BoxContainer.ALIGNMENT_CENTER
 	hand_container.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	hand_container.position = Vector2(left_edge, 8.0)
 	hand_container.size = Vector2(hand_width, hand_bar.size.y - 16.0)
-	hand_container.alignment = BoxContainer.ALIGNMENT_CENTER
-	var count: int = deck_manager.hand.size() if deck_manager else 0
-	var gap: int = 8
-	if count > 1:
-		gap = mini(gap, floori((hand_width - count * CARD_BUTTON_SIZE.x) / (count - 1)))
-	hand_container.add_theme_constant_override("separation", gap)
+	# Containers update their cached minimum only after all children finish resizing.
+	hand_container.set_deferred("size", Vector2(hand_width, hand_bar.size.y - 16.0))
 
 func _set_hud_tooltips() -> void:
 	energy_label.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -1110,19 +1114,24 @@ func _on_ball_lost(ball: Node) -> void:
 			_end_encounter()
 			return
 		if combat.reserve > 0:
-			info_label.text = "Press Space to launch the next ball or Enter to end the volley."
+			info_label.text = "Space launches a reserve. Enter ends the volley."
+			readout.refresh()
 			return
 		_apply_volley_threat()
 
 func _on_ball_caught(ball: Node) -> void:
 	run.catches += 1
 	journey.on_catch(ball)
-	_update_labels()
 	if ball is Node2D:
 		paddle.flash_contact(ball.global_position.x)
 	if ball is Ball and card_context != null:
-		if card_context.on_catch(ball, post_clear_catch_active) > 0:
-			_update_labels()
+		var earned: int = card_context.on_catch(ball, post_clear_catch_active)
+		if earned > 0:
+			readout.popup("+%d gold" % earned, ball.global_position - Vector2(0, 18), Color("ffcf74"))
+			readout.record("Salvage   +%d gold" % earned)
+		if card_context.return_damage > 0 and not post_clear_catch_active:
+			readout.popup("%d damage" % ball.damage, ball.global_position - Vector2(0, 45))
+		_update_labels()
 	if not post_clear_catch_active:
 		return
 	_apply_catch_rewards(ball)
@@ -1238,6 +1247,7 @@ func _apply_volley_threat() -> void:
 func _on_ball_mod_consumed(mod_id: String) -> void:
 	if active_ball_mod != mod_id:
 		return
+	readout.record("%s   −1 charge" % ball_mod_data[mod_id].name)
 	if ball_mod_counts.has(mod_id):
 		ball_mod_counts[mod_id] = max(0, int(ball_mod_counts[mod_id]) - 1)
 	if _is_persist_enabled() and int(ball_mod_counts.get(mod_id, 0)) > 0:

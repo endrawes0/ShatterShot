@@ -95,6 +95,7 @@ func refresh() -> void:
 	if active and game.state == Phase.VOLLEY:
 		_preview = ""
 	if not active:
+		_preview = ""
 		_stats.clear()
 		_changes.clear()
 		_floats.clear()
@@ -136,6 +137,20 @@ func _effects() -> String:
 		lines.append("Parry")
 	if not is_equal_approx(game.combat.speed_multiplier, 1.0):
 		lines.append("Speed ×%.2f" % game.combat.speed_multiplier)
+	var effects: CardContext = game.card_context
+	if effects != null:
+		if effects.retain_block:
+			lines.append("Fortify")
+		if effects.magnet_radius > 0:
+			lines.append("Magnet")
+		if effects.return_damage > 0:
+			lines.append("Ricochet +%d" % effects.return_damage)
+		if effects.salvage_gold > 0:
+			lines.append("Salvage +%dg" % effects.salvage_gold)
+		if effects.cascade_damage > 0:
+			lines.append("Cascade %d/3" % effects.cascade_count)
+		if effects.next_energy > 0:
+			lines.append("Next +%d EN" % effects.next_energy)
 	if game.state == Phase.VOLLEY:
 		lines.append("%d in flight" % game.combat.active_balls.size())
 	return "   /   ".join(lines)
@@ -197,7 +212,7 @@ func _draw() -> void:
 			var ratio: float = clampf(float(_stats[i]) / maxi(1, cap), 0.0, 1.0)
 			draw_rect(Rect2(x + 10, 40, cell - 20, 2), Color("244452"))
 			draw_rect(Rect2(x + 10, 40, (cell - 20) * ratio, 2), color)
-		if _changes.has(i) and _changes[i].amount != 0:
+		if _changes.has(i) and _changes[i].amount != 0 and (i != 0 or cell > 124):
 			var amount: int = _changes[i].amount
 			var positive: bool = (amount > 0) != (i == 3 or i == 5)
 			var accent: Color = MINT if positive else RED
@@ -205,7 +220,7 @@ func _draw() -> void:
 			_text("%+d" % amount, Vector2(x, 34), cell - 9, 13, accent, HORIZONTAL_ALIGNMENT_RIGHT)
 	var floor_name: String = "A%d  /  F%d" % [game.map_manager.active_act_index + 1, maxi(1, game.run.floor_index)]
 	_text(floor_name, Vector2(22, 59), 103, 12, GOLD)
-	if _preview != "":
+	if _preview != "" and game.state == Phase.PLANNING:
 		_text(_preview, Vector2(125, 59), width - 144, 13, MINT)
 	else:
 		var effects_width: float = get_theme_default_font().get_string_size(_status, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
