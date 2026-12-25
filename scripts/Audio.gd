@@ -74,6 +74,13 @@ func start_menu_music() -> void:
 func stop_menu_music() -> void:
 	_stop_music_with_config(MUSIC_MENU)
 
+func stop_all_music() -> void:
+	_music_should_play.clear()
+	for key: String in _music_players:
+		_kill_music_tween(key)
+		var player: AudioStreamPlayer = _music_players[key]
+		player.stop()
+
 func play_bounce_sfx(player: AudioStreamPlayer) -> void:
 	if player == null:
 		return

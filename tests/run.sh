@@ -25,6 +25,8 @@ check() {
 check '' --import
 check 'Scene validation OK' --script res://scripts/validate_scenes.gd
 check 'Regression tests OK' --fixed-fps 60 --script "$root/tests/gameplay.gd"
+check 'Quit requested with a paused run' --script "$root/tests/quit.gd"
+check 'Quit requested with a paused run' --script "$root/tests/quit.gd" -- window
 for preset in Linux Windows macOS; do
   pack="$work/$preset.pck"
   check '' --export-pack "$preset" "$pack"

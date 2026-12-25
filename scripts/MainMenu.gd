@@ -35,7 +35,7 @@ func _ready() -> void:
 	help_button.pressed.connect(_open_help)
 	settings_button.pressed.connect(_open_settings)
 	test_button.pressed.connect(_open_test_lab)
-	quit_button.pressed.connect(_quit_game)
+	quit_button.pressed.connect(App.request_quit)
 	visibility_changed.connect(_update_continue_button)
 	if seed_dialog:
 		seed_dialog.dialog_hide_on_ok = false
@@ -117,9 +117,6 @@ func _open_settings() -> void:
 
 func _open_test_lab() -> void:
 	App.show_test_lab()
-
-func _quit_game() -> void:
-	get_tree().quit()
 
 func _update_continue_button() -> void:
 	if continue_button == null:

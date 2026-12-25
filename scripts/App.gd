@@ -36,6 +36,7 @@ var _settings_vfx_intensity: float = 1.0
 var _settings_ball_speed_multiplier: float = 1.0
 var _settings_paddle_speed_multiplier: float = 1.0
 var _test_lab_unlocked: bool = false
+var _quitting: bool = false
 var unlock_manager: UnlockManager = null
 
 func _ready() -> void:
@@ -47,6 +48,18 @@ func _ready() -> void:
 	_ensure_unlock_manager()
 	_refresh_layout_cache()
 	_connect_window_signals()
+	get_tree().auto_accept_quit = false
+	get_tree().root.close_requested.connect(request_quit)
+
+func request_quit() -> void:
+	if _quitting:
+		return
+	_quitting = true
+	_audio_call("stop_all_music")
+	# Give the mixer a cycle to release streams, even on the slower dummy driver.
+	# Keep this bounded when the audio server has stopped responding.
+	await get_tree().create_timer(0.18, true, false, true).timeout
+	get_tree().quit()
 
 func _ensure_spacebar_not_ui_select() -> void:
 	if not InputMap.has_action("ui_select"):
