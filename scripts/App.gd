@@ -42,9 +42,11 @@ func request_quit() -> void:
 		return
 	_quitting = true
 	prepare_shutdown()
-	# Give the mixer a cycle to release streams, even on the slower dummy driver.
-	# Keep this bounded when the audio server has stopped responding.
-	await get_tree().create_timer(0.18, true, false, true).timeout
+	# Audio advances on wall time. A long initial frame or fixed FPS can
+	# expire a scene timer before the mixer has retired a single voice.
+	var deadline: int = Time.get_ticks_msec() + 220
+	while Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
 	get_tree().quit()
 
 func prepare_shutdown() -> void:

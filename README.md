@@ -10,7 +10,7 @@ Prereqs: Godot `4.5.1` (the project targets Godot `4.5`).
 
 - Open the project by importing `project.godot` in the Godot editor.
 - On Linux or macOS run `./start.sh`. Set `GODOT_BIN` to override detection. Linux players with a local export can use `./start.sh --release --windowed`.
-- On WSLg, the launcher checks PulseAudio before opening the game. If the service is unavailable, the game runs without sound for that session and retries on the next launch.
+- On WSLg, the launcher checks PulseAudio before opening the game. If the service is unavailable or another ShatterShot window already has audio, the game starts silently and retries on the next launch. An explicit `--audio-driver` overrides this fallback.
 
 ### Controls (Defaults)
 - Move paddle: `A/D` or `Left/Right`.
