@@ -177,9 +177,8 @@ func _run_unlock_reward_queue(generation: int) -> void:
 			continue
 		if not _card_pool.has(unlock_id):
 			_card_pool.append(unlock_id)
-		await _show_unlock_reveal_and_gift(unlock_id, generation)
-		if generation != _generation:
-			return
+		_show_unlock_reveal_and_gift(unlock_id, generation)
+		return
 
 	_unlock_sequence_active = false
 	_hand_interaction_locked = false
@@ -192,8 +191,7 @@ func _call_refresh_hand() -> void:
 
 func _show_unlock_reveal_and_gift(card_id: String, generation: int) -> void:
 	if _hud == null or _hud_controller == null or _deck_manager == null:
-		return
-	if _particle_scene == null:
+		_run_unlock_reward_queue(generation)
 		return
 	if _rng == null:
 		_rng = RandomNumberGenerator.new()
@@ -269,17 +267,20 @@ func _show_unlock_reveal_and_gift(card_id: String, generation: int) -> void:
 	intro.parallel().tween_property(mover, "modulate", Color(1, 1, 1, 1), 0.12 * time_scale)
 	intro.parallel().tween_property(mover, "scale", Vector2.ONE, 0.28 * time_scale)
 	intro.parallel().tween_property(mover, "rotation_degrees", -3.0, 0.28 * time_scale)
-	await intro.finished
-	if generation != _generation or not is_instance_valid(overlay):
-		return
+	intro.tween_callback(func() -> void:
+		if generation == _generation:
+			_spawn_unlock_particle_streams(particles_root, Rect2(start_pos, mover.size), particle_color)
+			header.text = "%s unlocked!" % card_name
+	)
+	intro.tween_interval(0.55 * time_scale)
+	intro.tween_callback(_give_card.bind(generation, overlay, card_id))
 
-	_spawn_unlock_particle_streams(particles_root, Rect2(start_pos, mover.size), particle_color)
-	header.text = "%s unlocked!" % card_name
-	await overlay.create_tween().tween_interval(0.55 * time_scale).finished
+func _give_card(generation: int, overlay: Control, card_id: String) -> void:
 	if generation != _generation:
 		return
 	if not _is_planning.is_valid() or not _is_planning.call():
 		overlay.queue_free()
+		_run_unlock_reward_queue(generation)
 		return
 
 	var new_instance_id: int = _deck_manager.add_card_to_hand_with_instance_id(card_id, true)
@@ -288,7 +289,11 @@ func _show_unlock_reveal_and_gift(card_id: String, generation: int) -> void:
 	if generation != _generation or not is_instance_valid(overlay):
 		return
 
-	var target_pos: Vector2 = start_pos
+	var mover: Control = overlay.get_node("CardMover")
+	var header: Label = overlay.get_node("Header")
+	var backdrop: ColorRect = overlay.get_node("Backdrop")
+	var time_scale: float = 2.0
+	var target_pos: Vector2 = mover.global_position
 	var target_button: Button = _find_hand_button_by_instance_id(new_instance_id)
 	if is_instance_valid(target_button):
 		target_pos = target_button.get_global_rect().position
@@ -303,18 +308,22 @@ func _show_unlock_reveal_and_gift(card_id: String, generation: int) -> void:
 	outro.parallel().tween_property(mover, "rotation_degrees", 0.0, 0.34 * time_scale)
 	outro.parallel().tween_property(backdrop, "color", Color(0, 0, 0, 0.0), 0.28 * time_scale)
 	outro.parallel().tween_property(header, "modulate", Color(1, 1, 1, 0), 0.18 * time_scale)
-	await outro.finished
-	if generation != _generation or not is_instance_valid(overlay):
+	outro.tween_callback(_finish_reveal.bind(generation, overlay, new_instance_id))
+
+func _finish_reveal(generation: int, overlay: Control, id: int) -> void:
+	if generation != _generation:
 		return
 
+	var target_button: Button = _find_hand_button_by_instance_id(id)
 	if is_instance_valid(target_button):
 		target_button.modulate = Color(1, 1, 1, 1)
 		var pop: Tween = target_button.create_tween()
 		pop.set_trans(Tween.TRANS_BACK)
 		pop.set_ease(Tween.EASE_OUT)
-		pop.tween_property(target_button, "scale", Vector2.ONE, 0.22 * time_scale)
+		pop.tween_property(target_button, "scale", Vector2.ONE, 0.44)
 
 	overlay.queue_free()
+	_run_unlock_reward_queue(generation)
 
 func _find_hand_button_by_instance_id(instance_id: int) -> Button:
 	if instance_id < 0 or _hand_container == null:

@@ -309,25 +309,29 @@ func _run_rest_transition() -> void:
 		if _hide_all_panels.is_valid():
 			_hide_all_panels.call()
 
-	await _fade_overlay_to(1.0, fade_seconds)
+	_sync_fade_overlay_rect()
+	_fade_overlay.visible = true
+	var tween: Tween = create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_property(_fade_overlay, "color:a", 1.0, fade_seconds)
+	tween.tween_callback(_grant_rest)
+	tween.tween_interval(pause_seconds)
+	tween.tween_callback(_preview_next_act)
+	tween.tween_property(_fade_overlay, "color:a", 0.0, fade_seconds)
+	tween.tween_callback(_enter_shop_step)
 
+func _grant_rest() -> void:
 	apply_rest_rewards()
-	if _update_labels.is_valid():
-		_update_labels.call()
+	_update_labels.call()
 
-	await create_tween().tween_interval(pause_seconds).finished
-
+func _preview_next_act() -> void:
 	if not _next_plan.is_empty():
 		_show_map_preview_from_plan(_next_plan)
 	else:
 		_map_label_override_act_index = -1
 
-	await _fade_overlay_to(0.0, fade_seconds)
-
-	_step = Step.SHOP
-	_enter_shop_step()
-
 func _enter_shop_step() -> void:
+	_fade_overlay.visible = false
+	_step = Step.SHOP
 	_transition_event.call("enter_room_shop")
 	if _shop_label != null:
 		_shop_label.text = "Act Rewards: Shop"
@@ -379,17 +383,3 @@ func _sync_fade_overlay_rect() -> void:
 	var rect := viewport.get_visible_rect() if viewport != null else Rect2(Vector2.ZERO, Vector2(0.0, 0.0))
 	_fade_overlay.position = Vector2.ZERO
 	_fade_overlay.size = rect.size
-
-func _fade_overlay_to(alpha: float, duration: float) -> void:
-	_ensure_fade_overlay()
-	if _fade_overlay == null:
-		return
-	_fade_overlay.visible = true
-	_sync_fade_overlay_rect()
-	var tween := create_tween()
-	tween.tween_property(_fade_overlay, "color:a", clamp(alpha, 0.0, 1.0), max(0.0, duration)) \
-		.set_trans(Tween.TRANS_QUAD) \
-		.set_ease(Tween.EASE_IN_OUT)
-	await tween.finished
-	if alpha <= 0.0 and _fade_overlay != null:
-		_fade_overlay.visible = false

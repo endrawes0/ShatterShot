@@ -1,7 +1,5 @@
 extends Node2D
 
-signal toast_request_completed(token: int)
-
 const GameState = StateManager.GameState
 
 const CARD_TYPE_COLORS: Dictionary = {
@@ -1305,37 +1303,29 @@ func _end_encounter() -> void:
 	run.gold += _get_encounter_gold_reward()
 	_update_labels()
 	if current_is_boss:
-		if map_manager != null and map_manager.has_acts():
-			var act_index: int = map_manager.get_active_act_index()
-			if map_manager.is_final_act():
-				_end_encounter_in_progress = false
-				_transition_event("victory")
-			else:
-				_spawn_act_complete_particles()
-				await _play_planning_victory_message("Well done! Act %d Complete!" % (act_index + 1))
-				var prev_plan: Dictionary = {}
-				var next_plan: Dictionary = {}
-				if map_manager != null:
-					prev_plan = _map_plan_with_boss_icon(map_manager.get_active_plan_summary(), act_index)
-				map_manager.advance_act()
-				if map_manager != null:
-					next_plan = _map_plan_with_boss_icon(map_manager.get_active_plan_summary(), map_manager.get_active_act_index())
-				if act_manager:
-					act_manager.refresh_limits()
-				_apply_act_limits()
-				if act_transition_manager != null:
-					act_transition_manager.queue_sequence(prev_plan, next_plan)
-				_end_encounter_in_progress = false
-				_transition_event("advance_act")
-			return
+		if not map_manager.has_acts() or map_manager.is_final_act():
+			_finish_clear("victory")
 		else:
-			_end_encounter_in_progress = false
-			_transition_event("victory")
-		return
-	if state == GameState.PLANNING:
-		await _play_planning_victory_message(_get_planning_victory_message())
+			_spawn_act_complete_particles()
+			var message: String = "Well done! Act %d Complete!" % (map_manager.get_active_act_index() + 1)
+			_show_toast(message, Color("ffe633"), 2.0, _advance_act)
+	elif state == GameState.PLANNING:
+		_show_toast(_get_planning_victory_message(), Color("ffe633"), 2.0, _finish_clear.bind(win_event))
+	else:
+		_finish_clear(win_event)
+
+func _advance_act() -> void:
+	var prev_plan: Dictionary = _map_plan_with_boss_icon(map_manager.get_active_plan_summary(), map_manager.get_active_act_index())
+	map_manager.advance_act()
+	var next_plan: Dictionary = _map_plan_with_boss_icon(map_manager.get_active_plan_summary(), map_manager.get_active_act_index())
+	act_manager.refresh_limits()
+	_apply_act_limits()
+	act_transition_manager.queue_sequence(prev_plan, next_plan)
+	_finish_clear("advance_act")
+
+func _finish_clear(event: String) -> void:
 	_end_encounter_in_progress = false
-	_transition_event(win_event)
+	_transition_event(event)
 
 func _load_act_config(act_index: int) -> Resource:
 	var safe_index: int = max(1, act_index)
@@ -1348,9 +1338,6 @@ func _get_planning_victory_message() -> String:
 	var index: int = run_rng.randi_range(0, planning_victory_messages.size() - 1)
 	return String(planning_victory_messages[index])
 
-func _play_planning_victory_message(message: String) -> void:
-	await _show_toast(message, Color(1.0, 0.9, 0.2, 1.0), 2.0)
-
 func _apply_victory_revive() -> void:
 	run.hp = max(0, run.hp)
 	run.hp = min(run.max_hp, run.hp + VICTORY_REVIVE_HP_BONUS)
@@ -1358,7 +1345,7 @@ func _apply_victory_revive() -> void:
 	_show_toast(VICTORY_REVIVE_TOAST, Color(1.0, 0.9, 0.2, 1.0), 2.0)
 
 func _create_toast(message: String, tint: Color, hold_duration: float) -> Dictionary:
-	if info_label == null or hud == null:
+	if info_label == null or hud == null or message.is_empty():
 		return {}
 	var toast := Label.new()
 	toast.text = message
@@ -1394,55 +1381,31 @@ func _animate_toast(toast_data: Dictionary) -> Tween:
 const MAX_TOAST_QUEUE: int = 8
 var _toast_queue: Array[Dictionary] = []
 var _toast_runner_active: bool = false
-var _toast_next_token: int = 1
 
-func _enqueue_toast(message: String, tint: Color, hold_duration: float, token: int) -> void:
-	if _toast_queue.size() >= MAX_TOAST_QUEUE:
-		var dropped: Dictionary = _toast_queue.pop_front()
-		if dropped.has("token"):
-			toast_request_completed.emit(int(dropped.get("token")))
-	_toast_queue.append({
-		"message": message,
-		"tint": tint,
-		"hold": hold_duration,
-		"token": token
-	})
-
-func _ensure_toast_runner() -> void:
-	if _toast_runner_active:
+func _show_toast(message: String, tint: Color, hold_duration: float, on_done: Callable = Callable()) -> void:
+	# Cosmetic messages may be dropped. Encounter completion must always run.
+	if _toast_queue.size() >= MAX_TOAST_QUEUE and not on_done.is_valid():
 		return
-	_toast_runner_active = true
-	call_deferred("_run_toast_queue")
-
-func _await_toast_token(token: int) -> void:
-	while true:
-		var completed = await toast_request_completed
-		var completed_token: int = completed if typeof(completed) == TYPE_INT else int(completed[0])
-		if completed_token == token:
-			return
+	_toast_queue.append({"message": message, "tint": tint, "hold": hold_duration, "done": on_done})
+	if not _toast_runner_active:
+		_toast_runner_active = true
+		_run_toast_queue.call_deferred()
 
 func _run_toast_queue() -> void:
-	while not _toast_queue.is_empty():
-		var entry: Dictionary = _toast_queue.pop_front()
-		var token: int = int(entry.get("token", 0))
-		var toast_data := _create_toast(
-			String(entry.get("message", "")),
-			entry.get("tint", Color(1, 1, 1, 1)),
-			float(entry.get("hold", 2.0))
-		)
-		if not toast_data.is_empty():
-			await _animate_toast(toast_data).finished
-		toast_request_completed.emit(token)
-	_toast_runner_active = false
-
-func _show_toast(message: String, tint: Color, hold_duration: float) -> void:
-	if message.strip_edges().is_empty():
+	if _toast_queue.is_empty():
+		_toast_runner_active = false
 		return
-	var token: int = _toast_next_token
-	_toast_next_token += 1
-	_enqueue_toast(message, tint, hold_duration, token)
-	_ensure_toast_runner()
-	await _await_toast_token(token)
+	var entry: Dictionary = _toast_queue.pop_front()
+	var toast: Dictionary = _create_toast(entry.message, entry.tint, entry.hold)
+	if toast.is_empty() or entry.message.is_empty():
+		_finish_toast(entry.done)
+	else:
+		_animate_toast(toast).finished.connect(_finish_toast.bind(entry.done))
+
+func _finish_toast(on_done: Callable) -> void:
+	if on_done.is_valid():
+		on_done.call()
+	_run_toast_queue()
 
 func _reset_deck_for_next_floor() -> void:
 	if deck_manager:
