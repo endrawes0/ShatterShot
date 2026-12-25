@@ -3,8 +3,19 @@ class_name RunState
 
 # One instance per run. Permanent upgrades never live in shared resources.
 var max_hp: int = 150
-var hp: int = 150
-var gold: int = 0
+var hp: int = 150:
+	set(value):
+		damage_taken += maxi(0, hp - value)
+		hp = value
+var gold: int = 0:
+	set(value):
+		gold_earned += maxi(0, value - gold)
+		gold = value
+var damage_taken: int = 0
+var damage_dealt: int = 0
+var catches: int = 0
+var cards_played: int = 0
+var gold_earned: int = 0
 var floor_index: int = 0
 var max_energy: int = 3
 var energy: int = 3
