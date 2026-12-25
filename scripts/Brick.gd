@@ -7,15 +7,14 @@ signal core_blocked_hit(brick: Node)
 const HIT_PARTICLE_SCENE := preload("res://scenes/HitParticle.tscn")
 const BOUNCE_BALL_SCENE := preload("res://scenes/BounceBall.tscn")
 
+const CURSE_ICON: Texture2D = preload("res://assets/icons/curse.svg")
+const REGEN_ICON: Texture2D = preload("res://assets/icons/regen.svg")
+const LOCKED_CORE: Texture2D = preload("res://assets/icons/locked.svg")
+const EXPOSED_CORE: Texture2D = preload("res://assets/icons/exposed.svg")
+
 @onready var rect: ColorRect = $Rect
 @onready var hp_label: Label = $Rect/HpLabel
-@onready var curse_label: Label = $Rect/CurseLabel
-@onready var regen_label: Label = $Rect/RegenLabel
-@onready var core_label: Label = $Rect/CoreLabel
-@onready var shield_left: ColorRect = $Rect/ShieldLeft
-@onready var shield_right: ColorRect = $Rect/ShieldRight
-@onready var shield_top: ColorRect = $Rect/ShieldTop
-@onready var shield_bottom: ColorRect = $Rect/ShieldBottom
+@onready var indicators: Control = $Rect/Indicators
 
 var hp: int = 1
 var max_hp: int = 1
@@ -28,29 +27,16 @@ var core_cluster_id: int = -1
 var core_locked: bool = false
 var suppress_curse_on_destroy: bool = false
 var particle_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+
 func _ready() -> void:
 	particle_rng.randomize()
+	indicators.draw.connect(_draw_indicators)
 
 func setup(new_hp: int, color: Color, data: Dictionary = {}) -> void:
 	if rect == null:
 		rect = get_node("Rect") as ColorRect
 	if hp_label == null and rect != null:
 		hp_label = rect.get_node("HpLabel") as Label
-	if curse_label == null and rect != null:
-		curse_label = rect.get_node("CurseLabel") as Label
-	if regen_label == null and rect != null:
-		regen_label = rect.get_node("RegenLabel") as Label
-	if core_label == null and rect != null:
-		core_label = rect.get_node("CoreLabel") as Label
-	if rect != null:
-		if shield_left == null:
-			shield_left = rect.get_node("ShieldLeft") as ColorRect
-		if shield_right == null:
-			shield_right = rect.get_node("ShieldRight") as ColorRect
-		if shield_top == null:
-			shield_top = rect.get_node("ShieldTop") as ColorRect
-		if shield_bottom == null:
-			shield_bottom = rect.get_node("ShieldBottom") as ColorRect
 	max_hp = max(1, new_hp)
 	hp = max_hp
 	shielded_sides = data.get("shielded_sides", [])
@@ -62,13 +48,8 @@ func setup(new_hp: int, color: Color, data: Dictionary = {}) -> void:
 	core_locked = data.get("core_locked", false)
 	if rect != null:
 		rect.color = color
-	if curse_label != null:
-		curse_label.visible = is_cursed
-	if regen_label != null:
-		regen_label.visible = regen_on_drop
-	if core_label != null:
-		core_label.visible = is_armor_core
-	_update_shield_visuals()
+	if indicators != null:
+		indicators.queue_redraw()
 	_update_label()
 
 func apply_damage(amount: int) -> void:
@@ -128,21 +109,35 @@ func _is_shielded(normal: Vector2, ignore_shield: bool = false) -> bool:
 func is_shielded(normal: Vector2) -> bool:
 	return _is_shielded(normal, false)
 
-func _update_shield_visuals() -> void:
-	if shield_left != null:
-		shield_left.visible = shielded_sides.has("left")
-	if shield_right != null:
-		shield_right.visible = shielded_sides.has("right")
-	if shield_top != null:
-		shield_top.visible = shielded_sides.has("top")
-	if shield_bottom != null:
-		shield_bottom.visible = shielded_sides.has("bottom")
+func _draw_indicators() -> void:
+	# Reserve the middle for HP even when every modifier is active.
+	if regen_on_drop:
+		indicators.draw_texture_rect(REGEN_ICON, Rect2(4, 4, 16, 16), false)
+	if is_cursed:
+		indicators.draw_texture_rect(CURSE_ICON, Rect2(44, 4, 16, 16), false)
+	if is_armor_core:
+		var frame: Texture2D = LOCKED_CORE if core_locked else EXPOSED_CORE
+		indicators.draw_texture_rect(frame, Rect2(20, 2, 24, 20), false)
+	for side: String in shielded_sides:
+		match side:
+			"left": _draw_rail(Vector2(1, 1), Vector2(1, 23))
+			"right": _draw_rail(Vector2(63, 1), Vector2(63, 23))
+			"top": _draw_rail(Vector2(1, 1), Vector2(63, 1))
+			"bottom": _draw_rail(Vector2(1, 23), Vector2(63, 23))
+
+func _draw_rail(start: Vector2, end: Vector2) -> void:
+	var inset: Vector2 = (end - start).normalized() * 3.0
+	indicators.draw_line(start, end, Color("071924"), 5.0)
+	indicators.draw_line(start, end, Color("68bdde"), 3.0)
+	indicators.draw_line(start + inset, end - inset, Color("ecfcff"), 2.0)
 
 func suppress_curse() -> void:
 	suppress_curse_on_destroy = true
 
 func set_core_locked(locked: bool) -> void:
 	core_locked = locked
+	if indicators != null:
+		indicators.queue_redraw()
 
 func _spawn_hit_particles(count: int) -> void:
 	if rect == null:
