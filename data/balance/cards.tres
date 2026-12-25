@@ -5,6 +5,19 @@
 [resource]
 script = ExtResource("1")
 card_data = {
+"barrage": {
+"cost": 2,
+"desc": "+2 launches and +1 damage. Exhaust.",
+"exhaust": true,
+"name": "Barrage",
+"power": 2,
+"rarity": "rare",
+"type": "offense",
+"upgrade": {
+"desc": "+3 launches and +1 damage. Exhaust.",
+"power": 3
+}
+},
 "bomb": {
 "cost": 2,
 "desc": "Destroy up to 3 random bricks.",
@@ -17,6 +30,42 @@ card_data = {
 "power": 4
 }
 },
+"capacitor": {
+"cost": 1,
+"desc": "Gain 2 extra energy next turn.",
+"name": "Capacitor",
+"power": 2,
+"rarity": "common",
+"type": "utility",
+"upgrade": {
+"desc": "Gain 3 extra energy next turn.",
+"power": 3
+}
+},
+"cascade": {
+"cost": 2,
+"desc": "Destroy 2 random bricks +1 per extra launch (max +3).",
+"name": "Cascade",
+"power": 2,
+"rarity": "rare",
+"type": "offense",
+"upgrade": {
+"desc": "Destroy 3 random bricks +1 per extra launch (max +3).",
+"power": 3
+}
+},
+"charge": {
+"cost": 1,
+"desc": "+1 damage. Retain for +1 per turn, twice.",
+"name": "Charge",
+"power": 1,
+"rarity": "uncommon",
+"type": "offense",
+"upgrade": {
+"desc": "+2 damage. Retain for +1 per turn, twice.",
+"power": 2
+}
+},
 "focus": {
 "cost": 0,
 "desc": "+1 energy this turn.",
@@ -27,6 +76,18 @@ card_data = {
 "upgrade": {
 "desc": "+2 energy this turn.",
 "power": 2
+}
+},
+"fortify": {
+"cost": 2,
+"desc": "Gain 7 block now and again next turn.",
+"name": "Fortify",
+"power": 7,
+"rarity": "uncommon",
+"type": "defense",
+"upgrade": {
+"desc": "Gain 10 block now and again next turn.",
+"power": 10
 }
 },
 "guard": {
@@ -53,6 +114,30 @@ card_data = {
 "power": 3
 }
 },
+"last_stand": {
+"cost": 1,
+"desc": "Gain 4 block. Triple at half HP or less.",
+"name": "Last Stand",
+"power": 4,
+"rarity": "common",
+"type": "defense",
+"upgrade": {
+"desc": "Gain 6 block. Triple at half HP or less.",
+"power": 6
+}
+},
+"magnet": {
+"cost": 2,
+"desc": "Slow balls and widen paddle this turn.",
+"name": "Magnet",
+"power": 1,
+"rarity": "common",
+"type": "utility",
+"upgrade": {
+"desc": "Slow balls this volley. Widen paddle for 2 turns.",
+"power": 2
+}
+},
 "moab": {
 "cost": 3,
 "desc": "Destroy up to 10 random bricks.",
@@ -63,6 +148,19 @@ card_data = {
 "upgrade": {
 "desc": "Destroy up to 12 random bricks.",
 "power": 12
+}
+},
+"overclock": {
+"cost": 0,
+"desc": "Gain 2 energy and add a Wound to your deck. Exhaust.",
+"exhaust": true,
+"name": "Overclock",
+"power": 2,
+"rarity": "rare",
+"type": "utility",
+"upgrade": {
+"desc": "Gain 3 energy and add a Wound to your deck. Exhaust.",
+"power": 3
 }
 },
 "parry": {
@@ -87,6 +185,30 @@ card_data = {
 "power": 2
 }
 },
+"purge": {
+"cost": 1,
+"desc": "Remove all Wounds in hand for 5 block each.",
+"name": "Purge",
+"power": 5,
+"rarity": "uncommon",
+"type": "defense",
+"upgrade": {
+"desc": "Remove all Wounds in hand for 8 block each.",
+"power": 8
+}
+},
+"quickdraw": {
+"cost": 1,
+"desc": "Gain 3 block and draw 1.",
+"name": "Quickdraw",
+"power": 3,
+"rarity": "common",
+"type": "defense",
+"upgrade": {
+"desc": "Gain 5 block and draw 1.",
+"power": 5
+}
+},
 "rally": {
 "cost": 0,
 "desc": "Draw 2 cards.",
@@ -99,6 +221,18 @@ card_data = {
 "power": 3
 }
 },
+"ricochet": {
+"cost": 1,
+"desc": "Each catch adds +1 damage to that return this volley.",
+"name": "Ricochet",
+"power": 1,
+"rarity": "common",
+"type": "offense",
+"upgrade": {
+"desc": "Each catch adds +2 damage to that return this volley.",
+"power": 2
+}
+},
 "riposte": {
 "cost": 2,
 "desc": "Discard Parry. Destroy a random brick per Wound blocked.",
@@ -107,6 +241,31 @@ card_data = {
 "type": "offense",
 "upgrade": {
 "cost": 1
+}
+},
+"salvage": {
+"cost": 0,
+"desc": "First bonus ball catch this volley gives 8 gold. Exhaust.",
+"exhaust": true,
+"name": "Salvage",
+"power": 8,
+"rarity": "uncommon",
+"type": "utility",
+"upgrade": {
+"desc": "First bonus ball catch this volley gives 12 gold. Exhaust.",
+"power": 12
+}
+},
+"shield_bash": {
+"cost": 1,
+"desc": "Spend 5 block for +2 volley damage.",
+"name": "Shield Bash",
+"power": 2,
+"rarity": "uncommon",
+"type": "offense",
+"upgrade": {
+"desc": "Spend 5 block for +3 volley damage.",
+"power": 3
 }
 },
 "slow": {
@@ -163,5 +322,5 @@ card_data = {
 "type": "curse"
 }
 }
-card_pool = Array[String](["punch", "twin", "guard", "widen", "bomb", "moab", "parry", "rally", "riposte", "focus", "haste", "slow", "what_doesnt_kill_us"])
+card_pool = Array[String](["punch", "twin", "guard", "widen", "bomb", "moab", "parry", "rally", "riposte", "focus", "haste", "slow", "what_doesnt_kill_us", "charge", "ricochet", "salvage", "overclock", "fortify", "magnet", "purge", "cascade", "shield_bash", "quickdraw", "barrage", "last_stand", "capacitor"])
 starting_deck = Array[String](["punch", "punch", "punch", "punch", "twin", "twin", "guard", "guard", "rally", "focus"])

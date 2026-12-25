@@ -1008,6 +1008,7 @@ func _start_turn() -> void:
 		App.stop_rest_music()
 		App.start_menu_music()
 	run.begin_turn()
+	card_context.begin_turn()
 	combat.begin_turn(run.volley_ball_bonus_base + pending_next_encounter_bonus_balls)
 	pending_next_encounter_bonus_balls = 0
 	parry_wound_active = false
@@ -1078,6 +1079,9 @@ func _on_ball_lost(ball: Node) -> void:
 func _on_ball_caught(ball: Node) -> void:
 	if ball is Node2D:
 		paddle.flash_contact(ball.global_position.x)
+	if ball is Ball and card_context != null:
+		if card_context.on_catch(ball, post_clear_catch_active) > 0:
+			_update_labels()
 	if not post_clear_catch_active:
 		return
 	_apply_catch_rewards(ball)
