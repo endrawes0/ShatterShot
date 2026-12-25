@@ -679,7 +679,7 @@ func _restart_run_same_seed() -> void:
 	if practice_mode:
 		App.start_practice(_practice_room_type, _practice_act_index, _practice_layout_id, _practice_floor_index)
 	else:
-		App.start_new_run(run_seed, RunSnapshot.difficulty(run))
+		App.start_new_run(run_seed, run.difficulty)
 
 func _show_map() -> void:
 	if act_transition_manager != null and act_transition_manager.has_pending():

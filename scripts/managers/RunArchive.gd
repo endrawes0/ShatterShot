@@ -8,6 +8,7 @@ const HISTORY_LIMIT: int = 30
 const MAX_BYTES: int = 2 * 1024 * 1024
 var checkpoint: Dictionary = {}
 var history: Array[Dictionary] = []
+var expert_unlocked: bool = false
 var notice: String = ""
 var _path: String
 var _read_only: bool = false
@@ -26,6 +27,7 @@ func _init(path: String = "user://runs.dat") -> void:
 			continue
 		checkpoint = data.checkpoint
 		history.assign(data.history)
+		expert_unlocked = data.expert_unlocked
 		if suffix != "":
 			notice = "Recovered run data from backup."
 		return
@@ -48,7 +50,7 @@ func _read(path: String) -> Dictionary:
 		return {}
 	if not data.checkpoint.is_empty() and not RunSnapshot.valid(data.checkpoint):
 		return {}
-	if data.history.size() > HISTORY_LIMIT:
+	if not data.get("expert_unlocked") is bool or data.history.size() > HISTORY_LIMIT:
 		return {}
 	for record: Variant in data.history:
 		if not record is Dictionary or not record.get("won") is bool or not record.get("date") is String:
@@ -64,6 +66,7 @@ func save_room(game: GameRun, first_room: bool = false) -> bool:
 
 func finish(record: Dictionary) -> bool:
 	checkpoint = {}
+	expert_unlocked = expert_unlocked or record.won
 	history.push_front(record)
 	if history.size() > HISTORY_LIMIT:
 		history.pop_back()
@@ -84,7 +87,7 @@ func _commit(replace_backup: bool = false) -> bool:
 	if _read_only:
 		return false
 	var body: String = Marshalls.variant_to_base64({
-		"version": VERSION, "checkpoint": checkpoint, "history": history
+		"version": VERSION, "checkpoint": checkpoint, "history": history, "expert_unlocked": expert_unlocked
 	}, false)
 	if not _write(body, replace_backup):
 		notice = "Autosave failed. Check free disk space."

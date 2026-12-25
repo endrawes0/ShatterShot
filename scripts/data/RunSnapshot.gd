@@ -10,15 +10,12 @@ const FIELDS: Array[String] = [
 ]
 const STATS: Array[String] = ["damage_dealt", "damage_taken", "catches", "cards_played", "gold_earned"]
 
-static func difficulty(run: RunState) -> int:
-	return int(run.get("difficulty")) if "difficulty" in run else 0
-
 static func summary(game: GameRun, victory: bool) -> Dictionary:
 	var result: Dictionary = {
 		"won": victory, "date": Time.get_date_string_from_system(), "seed": game.run_seed,
 		"act": game.map_manager.active_act_index + 1, "floor": game.run.floor_index,
 		"gold": game.run.gold, "deck_size": game.deck_manager.deck.size(),
-		"difficulty": difficulty(game.run)
+		"difficulty": game.run.difficulty
 	}
 	for key: String in STATS:
 		result[key] = game.run.get(key)
@@ -28,8 +25,8 @@ static func capture(game: GameRun) -> Dictionary:
 	var values: Dictionary = {}
 	for key: String in FIELDS:
 		values[key] = game.run.get(key)
-	values.difficulty = difficulty(game.run)
-	values.relics = game.run.get("relics") if "relics" in game.run else []
+	values.difficulty = game.run.difficulty
+	values.relics = game.run.relics
 	var map: MapManager = game.map_manager
 	return {
 		"run": values, "seed": game.run_seed, "rng": game.run_rng.state,
@@ -62,7 +59,7 @@ static func valid(data: Dictionary) -> bool:
 		var value: Variant = data.run.get(key)
 		if typeof(value) != typeof(defaults.get(key)) or not is_finite(value) or value < 0:
 			return false
-	if data.run.hp <= 0 or data.run.hp > data.run.max_hp or not data.run.get("difficulty") is int:
+	if data.run.hp <= 0 or data.run.hp > data.run.max_hp or data.run.get("difficulty") not in [0, 1]:
 		return false
 	if not data.run.get("relics") is Array or not data.get("route") is Array:
 		return false
@@ -104,12 +101,8 @@ static func restore(game: GameRun, data: Dictionary) -> bool:
 		map.reveal_current_mystery_room()
 	for key: String in FIELDS:
 		game.run.set(key, data.run[key])
-	if "difficulty" in game.run:
-		game.run.set("difficulty", data.run.difficulty)
-	if "relics" in game.run:
-		var relics: Array[String] = []
-		relics.assign(data.run.relics)
-		game.run.set("relics", relics)
+	game.run.difficulty = data.run.difficulty
+	game.run.relics.assign(data.run.relics)
 	var deck: DeckManager = game.deck_manager
 	deck.deck.assign(data.deck.duplicate(true))
 	deck.next_card_instance_id = data.next_id
