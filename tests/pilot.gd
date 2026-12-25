@@ -28,11 +28,13 @@ func _run() -> void:
 	for arg: String in OS.get_cmdline_user_args():
 		if arg == "--extended":
 			extended = true
+		elif arg == "--quick":
+			extended = false
 		elif arg.begins_with("--seed=") and arg.substr(7).is_valid_int():
 			seed_value = arg.substr(7).to_int()
 		else:
-			_require(false, "Expected --extended or --seed=N")
-	_require(seed_value != 0, "Seed 0 randomizes the run")
+			_require(false, "Expected --quick, --extended or --seed=N")
+	_require(seed_value > 0 and seed_value < 9223372036854775805, "Choose a positive seed with room for three runs")
 	app = root.get_node("App")
 	for i: int in (3 if extended else 1):
 		if failed:
@@ -54,7 +56,8 @@ func _run() -> void:
 
 func _route(run_seed: int) -> void:
 	stats = {"seed": run_seed, "frames": 0, "cards": 0, "launches": 0, "hits": 0, "damage": 0,
-		"catches": 0, "drops": 0, "rooms": 0, "clears": 0, "bosses": 0, "hp_lost": 0, "travel": 0.0}
+		"catches": 0, "drops": 0, "rooms": 0, "clears": 0, "bosses": 0, "elites": 0,
+		"hp_lost": 0, "travel": 0.0, "peak_balls": 0, "peak_threat": 0}
 	app.start_new_run(run_seed)
 	game = app.run_instance
 	aim_ball = null
@@ -62,12 +65,16 @@ func _route(run_seed: int) -> void:
 	game.combat.caught.connect(_caught)
 	game.combat.ball_lost.connect(func(_ball: Node) -> void: stats.drops += 1)
 	game.encounter_manager.encounter_started.connect(_entered)
+	game.bricks_root.child_entered_tree.connect(_watch_brick)
 	var previous_hp: int = game.run.hp
 	var previous_x: float = game.paddle.position.x
 	var cleared: bool = false
+	var idle_frames: int = 0
 	for tick: int in (EXTENDED_TICKS if extended else QUICK_TICKS):
 		await physics_frame
 		stats.frames = tick + 1
+		stats.peak_balls = maxi(stats.peak_balls, game.combat.active_balls.size())
+		stats.peak_threat = maxi(stats.peak_threat, game.encounter_manager.calculate_threat(game.act_threat_multiplier))
 		stats.travel += absf(game.paddle.position.x - previous_x)
 		previous_x = game.paddle.position.x
 		stats.hp_lost += maxi(previous_hp - game.run.hp, 0)
@@ -77,6 +84,11 @@ func _route(run_seed: int) -> void:
 		elif stats.rooms > 0 and not cleared:
 			cleared = true
 			stats.clears += 1
+		# Allow intermission fades, but fail a stuck shop, event or planning UI.
+		idle_frames = 0 if game.state == Stage.VOLLEY and not cleared else idle_frames + 1
+		_require(idle_frames < 1800, "Pilot stuck in %s (seed %d)" % [Stage.keys()[game.state], run_seed])
+		if tick % 120 == 0:
+			_check_balance()
 		if failed or game.state in [Stage.VICTORY, Stage.GAME_OVER]:
 			break
 		_release()
@@ -84,7 +96,7 @@ func _route(run_seed: int) -> void:
 			_steer()
 			if game.combat.can_launch_reserve():
 				_launch()
-		elif tick % 4 == 0 and not game._actions_blocked():
+		elif tick % 4 == 0 and (game.state == Stage.REST or not game._actions_blocked()):
 			_decide()
 	_release()
 	stats.travel = roundi(stats.travel)
@@ -93,14 +105,31 @@ func _route(run_seed: int) -> void:
 	stats.gold = game.run.gold
 	stats.state = Stage.keys()[game.state]
 	print("Pilot route ", JSON.stringify(stats))
+	_require(game.run_seed == run_seed, "Pilot seed mismatch")
+	if run_seed == 12345:
+		_require(stats.clears > 0, "Baseline seed should clear at least one room")
 	_require(stats.cards > 0 and stats.launches > 0, "Pilot did not play and launch")
 	_require(stats.hits > 0 and stats.catches > 0 and stats.travel > 10, "Expected real damage, paddle movement and catches")
+
+func _check_balance() -> void:
+	var hp_sum: int = 0
+	for brick: Node in game.encounter_manager.bricks:
+		hp_sum += brick.hp
+	_require(hp_sum == game.encounter_manager.calculate_threat(), "Threat diverged from surviving HP")
+	_require(game.run.hp >= 0 and game.run.hp <= game.run.max_hp, "Run HP out of range")
+	_require(game.run.energy >= 0 and game.run.gold >= 0, "Overspent run resources")
 
 func _entered(config: EncounterConfig) -> void:
 	stats.rooms += 1
 	if config.is_boss:
 		stats.bosses += 1
-	for brick: Node in game.encounter_manager.bricks:
+	elif config.encounter_kind == "elite":
+		stats.elites += 1
+
+func _watch_brick(brick: Node) -> void:
+	# Include guards that enter mid-volley. Count negative HP changes only,
+	# including collateral damage, never the planning effects or drop regen.
+	if brick.is_in_group("bricks"):
 		brick.threat_changed.connect(_damage)
 
 func _damage(delta: int) -> void:
@@ -225,6 +254,12 @@ func _steer() -> void:
 					best = score
 					slope = clampf(dx / maxf(dy, 1), -0.65, 0.65)
 		aimed_x = impact - slope * paddle.half_width / 0.9
+		# At the wall the paddle cannot get outside the ball. Bank inward
+		# instead of centering under the same vertical return indefinitely.
+		if aimed_x < paddle.half_width:
+			aimed_x = impact + 0.62 * paddle.half_width
+		elif aimed_x > app.get_layout_size().x - paddle.half_width:
+			aimed_x = impact - 0.62 * paddle.half_width
 	var error: float = aimed_x - paddle.position.x
 	if absf(error) > 0.3:
 		Input.action_press("ui_right" if error > 0 else "ui_left", minf(1.0, absf(error) * 60 / paddle.speed))
@@ -238,6 +273,7 @@ func _stress() -> void:
 	var balls: Array[CharacterBody2D] = []
 	var stalled: Array[int] = []
 	var previous: Array[Vector2] = []
+	var velocities: Array[Vector2] = []
 	var frames: int = 1800 if extended else 300
 	var count: int = 48 if extended else 24
 	for i: int in 4:
@@ -250,16 +286,19 @@ func _stress() -> void:
 		wall.add_child(collider)
 		arena.add_child(wall)
 	for i: int in count:
-		var ball: CharacterBody2D = load("res://scenes/BounceBall.tscn" if i % 2 else "res://scenes/Ball.tscn").instantiate()
+		var scene: String = "BounceBall" if i % 2 else "Ball"
+		var ball: CharacterBody2D = load("res://scenes/%s.tscn" % scene).instantiate()
 		arena.add_child(ball)
 		ball.position = Vector2(163 + (i % 8) * 27, 130 + floori(i / 8.0) * 26)
 		ball.speed = rng.randf_range(270, 540)
 		ball.launch_with_angle(rng.randf_range(0, TAU))
 		balls.append(ball)
 		previous.append(ball.position)
+		velocities.append(ball.velocity)
 		stalled.append(0)
 	var worst: int = 0
 	var redirects: int = 0
+	var interior: Rect2 = Rect2(140, 120, 240, 160)
 	await physics_frame
 	for tick: int in frames:
 		await physics_frame
@@ -270,12 +309,14 @@ func _stress() -> void:
 				arena.queue_free()
 				return
 			var displacement: Vector2 = ball.position - previous[i]
-			if displacement.dot(ball.velocity) < ball.speed * ball.speed / 120:
+			# Away from the walls only another ball can redirect a shot.
+			if interior.has_point(ball.position) and not ball.velocity.is_equal_approx(velocities[i]):
 				redirects += 1
+			velocities[i] = ball.velocity
 			stalled[i] = stalled[i] + 1 if displacement.length_squared() < 1 else 0
 			worst = maxi(worst, stalled[i])
 			previous[i] = ball.position
-	print("Pilot stress balls=%d frames=%d deflections=%d longest_stall=%d" % [count, frames, redirects, worst])
+	print("Pilot stress balls=%d frames=%d interior_redirects=%d longest_stall=%d" % [count, frames, redirects, worst])
 	_require(redirects >= count and worst < 30, "Dense volley should deflect and keep moving")
 	arena.queue_free()
 	await process_frame
