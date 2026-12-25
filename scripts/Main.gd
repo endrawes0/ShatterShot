@@ -1090,22 +1090,18 @@ func _restore_panels_for_state(target_state: int) -> void:
 func _update_map_graph(choices: Array[Dictionary]) -> void:
 	if map_graph == null or not map_graph.has_method("set_plan"):
 		return
-	var plan := map_manager.get_active_plan_summary()
-	var boss_label: String = ""
+	var plan: Dictionary = map_manager.get_active_plan_summary()
 	if act_manager != null:
 		var act_config: Resource = act_manager.get_active_act_config()
 		if act_config != null:
-			boss_label = String(act_config.boss_label)
-	plan["boss_label"] = boss_label
+			plan["boss_icon"] = act_config.boss_icon
 	map_graph.call("set_plan", plan, choices)
 
-func _map_plan_with_boss_label(plan: Dictionary, act_index: int) -> Dictionary:
+func _map_plan_with_boss_icon(plan: Dictionary, act_index: int) -> Dictionary:
 	var merged: Dictionary = plan.duplicate(true)
 	var act_config: Resource = _load_act_config(act_index + 1)
-	var boss_label: String = ""
-	if act_config != null and act_config.has_method("get"):
-		boss_label = String(act_config.get("boss_label"))
-	merged["boss_label"] = boss_label
+	if act_config != null:
+		merged["boss_icon"] = act_config.boss_icon
 	return merged
 
 func _enter_room(room_type: String) -> void:
@@ -1466,10 +1462,10 @@ func _end_encounter(win_event: String = "volley_win") -> void:
 				var prev_plan: Dictionary = {}
 				var next_plan: Dictionary = {}
 				if map_manager != null:
-					prev_plan = _map_plan_with_boss_label(map_manager.get_active_plan_summary(), act_index)
+					prev_plan = _map_plan_with_boss_icon(map_manager.get_active_plan_summary(), act_index)
 				map_manager.advance_act()
 				if map_manager != null:
-					next_plan = _map_plan_with_boss_label(map_manager.get_active_plan_summary(), map_manager.get_active_act_index())
+					next_plan = _map_plan_with_boss_icon(map_manager.get_active_plan_summary(), map_manager.get_active_act_index())
 				if act_manager:
 					act_manager.refresh_limits()
 				_apply_act_limits()

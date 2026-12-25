@@ -339,6 +339,7 @@ text = "Seed: -"
 horizontal_alignment = 2
 
 [node name="MapGraph" type="Control" parent="HUD/MapPanel"]
+texture_filter = 4
 anchors_preset = 0
 anchor_right = 1.0
 anchor_bottom = 1.0

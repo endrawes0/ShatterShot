@@ -1,7 +1,8 @@
-[gd_resource type="Resource" load_steps=3 format=3]
+[gd_resource type="Resource" load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/data/ActConfig.gd" id=1]
 [ext_resource type="Resource" path="res://data/variant_policies/variant_boss_act1.tres" id=2]
+[ext_resource type="Texture2D" path="res://assets/icons/warden.svg" id="3"]
 
 [resource]
 script = ExtResource("1")
@@ -9,7 +10,7 @@ act_index = 1
 combat_gold_reward = 25
 elite_gold_reward = 35
 boss_gold_reward = 50
-boss_label = "👹"
+boss_icon = ExtResource("3")
 ball_speed_multiplier = 1.0
 variant_chance_multiplier = 1.0
 block_threat_multiplier = 1.0
