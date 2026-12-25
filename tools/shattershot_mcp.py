@@ -49,9 +49,13 @@ class Session:
         project = Path(self.workspace.name)
         for folder in ("assets", "data", "scenes", "scripts", "themes"):
             shutil.copytree(ROOT / folder, project / folder)
-        shutil.copy(ROOT / "project.godot", project)
+        # Release builds buffer stdout by default. Set this in the packed
+        # project so each step replies before Godot waits for the next input.
+        settings = (ROOT / "project.godot").read_text().replace(
+            "[application]", '[application]\nrun/flush_stdout_on_print=true', 1
+        ).replace('config/name="ShatterShot"', 'config/name="ShatterShot MCP"', 1)
+        (project / "project.godot").write_text(settings)
         shutil.copy(ROOT / "tools/play.gd", project)
-        (project / "override.cfg").write_text('[application]\nconfig/name="ShatterShot MCP"\n')
         env = dict(os.environ, XDG_DATA_HOME=str(project / ".userdata"))
         command = [binary, "--path", str(project)]
         self.process = await asyncio.create_subprocess_exec(
@@ -59,10 +63,23 @@ class Session:
         )
         if await self.process.wait():
             raise RuntimeError("Godot project import failed. Check the MCP server log.")
+        # Use the matching release runtime with a fresh pack, so edited game
+        # scripts take effect without having to rebuild the platform executable.
+        release = ROOT / "builds/linux/ShatterShot.x86_64"
+        if sys.platform == "linux" and os.access(release, os.X_OK):
+            shutil.copy(ROOT / "export_presets.cfg", project)
+            pack = project / ".godot/play.pck"
+            self.process = await asyncio.create_subprocess_exec(
+                *command, "--headless", "--export-pack", "Linux", str(pack),
+                env=env, stdout=asyncio.subprocess.DEVNULL,
+            )
+            if await self.process.wait() or not pack.is_file():
+                raise RuntimeError("Could not export the MCP gameplay pack.")
+            command = [str(release), "--main-pack", str(pack)]
         if self.windowed:
+            env["SHATTERSHOT_COMMAND"] = str(project / ".command")
             command.extend(["--windowed", "--resolution", "1120x720", "--rendering-method", "gl_compatibility"])
             if env.get("WAYLAND_DISPLAY") and Path("/mnt/wslg").is_dir():
-                env.setdefault("LIBGL_ALWAYS_SOFTWARE", "1")
                 command.extend(["--display-driver", "wayland", "--rendering-driver", "opengl3_es"])
         else:
             command.append("--headless")

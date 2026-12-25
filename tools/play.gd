@@ -1,6 +1,7 @@
 # Dedicated SceneTree used only by the MCP child process.
 extends SceneTree
 
+var command_file: String = OS.get_environment("SHATTERSHOT_COMMAND")
 var windowed: bool = DisplayServer.get_name() != "headless"
 var last_frame: int = 0
 var bonus_returns: int = 0
@@ -30,10 +31,10 @@ func _run() -> void:
 		var line: String
 		if windowed:
 			paused = true
-			while not FileAccess.file_exists("res://.command"):
+			while not FileAccess.file_exists(command_file):
 				await process_frame
-			line = FileAccess.get_file_as_string("res://.command")
-			DirAccess.remove_absolute(ProjectSettings.globalize_path("res://.command"))
+			line = FileAccess.get_file_as_string(command_file)
+			DirAccess.remove_absolute(command_file)
 			paused = false
 		else:
 			line = OS.read_string_from_stdin()
