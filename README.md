@@ -55,9 +55,10 @@ Prereqs: Godot `4.5.1` (the project targets Godot `4.5`).
 - Threat is the sum of remaining brick HP plus encounter modifiers; taking too much threat ends the run.
 - Elite rooms scale faster; boss rooms add a core cluster with stronger brick variants.
 - Brick variants:
-  - Shielded sides that negate hits from specific directions.
-  - Regen-on-drop to grow HP after a ball is lost (↻ indicator).
-  - Cursed bricks that add an unplayable Wound card to your deck (🗡 indicator).
+  - Bright rails block damage from the marked side.
+  - A green circular arrow marks a brick that gains HP after a ball drops.
+  - A red blade marks a cursed brick. Breaking it adds a Wound to your deck.
+  - An amber frame marks a locked core. Clear its cluster to expose the core, shown with cyan brackets.
 
 ## Deck and Cards
 - Start with a small deck of offensive, defensive, and utility cards.

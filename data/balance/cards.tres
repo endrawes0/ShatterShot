@@ -8,112 +8,84 @@ card_data = {
 "bomb": {
 "cost": 2,
 "desc": "Destroy up to 3 random bricks.",
-"emoji": "💣",
-"emoji_rotation": 0.0,
 "name": "Bomb",
 "type": "offense"
 },
 "focus": {
 "cost": 0,
 "desc": "+1 energy this turn.",
-"emoji": "🧠",
-"emoji_rotation": 0.0,
 "name": "Focus",
 "type": "utility"
 },
 "guard": {
 "cost": 1,
 "desc": "Gain 5 block. Block reduces threat damage this turn.",
-"emoji": "🛡️",
-"emoji_rotation": 0.0,
 "name": "Guard",
 "type": "defense"
 },
 "haste": {
 "cost": 1,
 "desc": "Paddle moves faster for 2 turns.",
-"emoji": "⚡⚡",
-"emoji_rotation": 0.0,
 "name": "Haste",
 "type": "utility"
 },
 "moab": {
 "cost": 3,
 "desc": "Destroy up to 10 random bricks.",
-"emoji": "💣‼️",
-"emoji_rotation": 0.0,
 "name": "MOAB",
 "type": "offense"
 },
 "parry": {
 "cost": 1,
 "desc": "Block wounds this volley.",
-"emoji": "⚔️",
-"emoji_rotation": 0.0,
 "name": "Parry",
 "type": "defense"
 },
 "punch": {
 "cost": 1,
 "desc": "+1 volley damage.",
-"emoji": "👊",
-"emoji_rotation": 0.0,
 "name": "Punch",
 "type": "offense"
 },
 "rally": {
 "cost": 0,
 "desc": "Draw 2 cards.",
-"emoji": "🎴🎴",
-"emoji_rotation": 0.0,
 "name": "Rally",
 "type": "utility"
 },
 "riposte": {
 "cost": 2,
 "desc": "Discard a Parry card. Destroy a brick when Parry is used.",
-"emoji": "🗡️",
-"emoji_rotation": 180.0,
 "name": "Riposte",
 "type": "offense"
 },
 "slow": {
 "cost": 1,
 "desc": "Slow balls this volley.",
-"emoji": "🦥",
-"emoji_rotation": 0.0,
 "name": "Sloth",
 "type": "defense"
 },
 "twin": {
 "cost": 1,
 "desc": "Gain an extra launch this volley.",
-"emoji": "✌️",
-"emoji_rotation": 0.0,
 "name": "Twin Launch",
 "type": "offense"
 },
 "what_doesnt_kill_us": {
 "cost": 1,
 "desc": "If you have a Wound in hand, remove it and gain 2 energy.",
-"emoji": "💪",
-"emoji_rotation": 0.0,
 "name": "What Doesn't Kill Us",
 "type": "utility"
 },
 "widen": {
 "cost": 1,
 "desc": "Widen paddle for 2 turns.",
-"emoji": "➖",
-"emoji_rotation": 0.0,
 "name": "Widen Paddle",
 "type": "utility"
 },
 "wound": {
 "cost": 1,
 "desc": "Pay 1 energy to remove it from your deck.",
-"emoji": "🤕🗡️",
-"emoji_rotation": 0.0,
 "name": "Wound",
 "type": "curse"
 }

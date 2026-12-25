@@ -27,7 +27,10 @@ const ACT_CONFIG_SCRIPT := preload("res://scripts/data/ActConfig.gd")
 const ACT_TRANSITION_MANAGER_SCRIPT := preload("res://scripts/managers/ActTransitionManager.gd")
 const CardEffectRegistry = preload("res://scripts/cards/CardEffectRegistry.gd")
 const BALANCE_DATA_PATH: String = "res://data/balance/basic.tres"
-const EMOJI_FONT_PATH: String = "res://assets/fonts/NotoColorEmoji.ttf"
+const HEAL_ICON: Texture2D = preload("res://assets/icons/heal.svg")
+const RESERVE_ICON: Texture2D = preload("res://assets/icons/reserve.svg")
+const WOUND_ICON: Texture2D = preload("res://assets/icons/curse.svg")
+const SHIELD_ICON: Texture2D = preload("res://assets/icons/shield.svg")
 const OUTCOME_PARTICLE_SCENE: PackedScene = preload("res://scenes/HitParticle.tscn")
 const TEST_LAB_PANEL_SCENE: PackedScene = preload("res://scenes/TestLabPanel.tscn")
 const OUTCOME_PARTICLE_COUNT: int = 18
@@ -113,7 +116,6 @@ const CATCH_PARTICLE_SPEED_Y: Vector2 = Vector2(-260.0, 60.0)
 
 var brick_scene: PackedScene = preload("res://scenes/Brick.tscn")
 var ball_scene: PackedScene = preload("res://scenes/Ball.tscn")
-var card_emoji_font: Font
 var floor_plan_generator_config: Resource
 var pending_seed: int = 0
 var has_pending_seed_override: bool = false
@@ -292,7 +294,6 @@ func _ready() -> void:
 		card_effect_registry = CardEffectRegistry.new()
 		hud_controller = HudController.new()
 		add_child(hud_controller)
-		card_emoji_font = load(EMOJI_FONT_PATH)
 		hud_controller.setup({
 			"energy_label": energy_label,
 			"deck_label": deck_label,
@@ -1326,44 +1327,26 @@ func _apply_catch_rewards(ball: Node) -> void:
 	if is_bounce_ball:
 		hp = min(max_hp, hp + BOUNCE_CATCH_HEAL_AMOUNT)
 		_update_labels()
-		_spawn_catch_heal_arrow()
 	else:
 		pending_next_encounter_bonus_balls += 1
-		_spawn_catch_volley_indicator()
+	if paddle != null:
+		_pulse_icon(HEAL_ICON if is_bounce_ball else RESERVE_ICON, paddle.global_position + Vector2.UP * 50.0)
 
-func _spawn_catch_heal_arrow() -> void:
-	_spawn_catch_flyout("⬆️", Color(0.25, 0.95, 0.35, 1.0))
+func _hud_icon(texture: Texture2D, center: Vector2, width: float) -> Sprite2D:
+	var icon: Sprite2D = Sprite2D.new()
+	icon.texture = texture
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	icon.scale = Vector2.ONE * width / texture.get_width()
+	hud.add_child(icon)
+	icon.global_position = center
+	return icon
 
-func _spawn_catch_volley_indicator() -> void:
-	_spawn_catch_flyout("●", Color(1.0, 1.0, 1.0, 1.0))
-
-func _spawn_catch_flyout(text: String, tint: Color) -> void:
-	if hud == null or paddle == null:
-		return
-	var container: Control = Control.new()
-	container.size = Vector2(80, 80)
-	container.global_position = paddle.global_position + Vector2(-40, -90)
-	container.pivot_offset = container.size * 0.5
-	container.scale = Vector2.ONE * 0.2
-	container.modulate = tint
-	hud.add_child(container)
-
-	var label: Label = Label.new()
-	label.text = text
-	label.add_theme_font_size_override("font_size", 38)
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	if card_emoji_font != null:
-		label.add_theme_font_override("font", card_emoji_font)
-	label.set_anchors_preset(Control.PRESET_FULL_RECT)
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	container.add_child(label)
-
+func _pulse_icon(texture: Texture2D, center: Vector2) -> void:
+	var icon: Sprite2D = _hud_icon(texture, center, 12.0)
 	var tween: Tween = create_tween()
-	tween.tween_property(container, "scale", Vector2.ONE * 1.35, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tween.parallel().tween_property(container, "modulate:a", 0.0, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tween.tween_callback(container.queue_free)
+	tween.tween_property(icon, "scale", icon.scale * 4.0, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(icon, "modulate:a", 0.0, 0.36).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_callback(icon.queue_free)
 
 func _spawn_catch_particles(center: Vector2, color: Color) -> void:
 	if not App.get_vfx_enabled():
@@ -2403,131 +2386,104 @@ func _update_labels() -> void:
 	)
 
 func _spawn_wound_flyout(start_pos: Vector2, is_blocked: bool, reflect_target_id: int = -1, on_deck_arrive: Callable = Callable()) -> void:
-	var fly_label := Label.new()
-	fly_label.text = "🗡️"
-	fly_label.position = start_pos
-	fly_label.add_theme_font_size_override("font_size", 20)
-	hud.add_child(fly_label)
+	var fly_icon: Sprite2D = _hud_icon(WOUND_ICON, start_pos, 26.0)
 	var deck_center: Vector2 = deck_stack.get_global_rect().get_center()
 	var tween := get_tree().create_tween()
-	tween.tween_property(fly_label, "global_position", deck_center, 1.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(fly_icon, "global_position", deck_center, 1.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	if is_blocked:
 		tween.tween_callback(_spawn_wound_block_shield)
 	if on_deck_arrive.is_valid():
 		tween.tween_callback(on_deck_arrive)
-	tween.tween_property(fly_label, "scale", Vector2(0.6, 0.6), 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_property(fly_icon, "scale", fly_icon.scale * 0.7, 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	if reflect_target_id != -1:
-		var fly_label_id: int = fly_label.get_instance_id()
-		tween.tween_callback(_start_riposte_reflect.bind(fly_label_id, reflect_target_id, 2))
+		var fly_icon_id: int = fly_icon.get_instance_id()
+		tween.tween_callback(_start_riposte_reflect.bind(fly_icon_id, reflect_target_id, 2))
 		return
-	tween.tween_callback(fly_label.queue_free)
+	tween.tween_callback(fly_icon.queue_free)
 
 func _add_wound_to_deck() -> void:
 	deck_manager.add_card("wound")
 	_update_labels()
 
-func _start_riposte_reflect(fly_label_id: int, target_id: int, retries_left: int) -> void:
-	var fly_label: Object = instance_from_id(fly_label_id)
-	if fly_label == null or not is_instance_valid(fly_label):
+func _start_riposte_reflect(fly_icon_id: int, target_id: int, retries_left: int) -> void:
+	var fly_icon: Object = instance_from_id(fly_icon_id)
+	if fly_icon == null or not is_instance_valid(fly_icon):
 		return
 	var target: Object = instance_from_id(target_id)
 	if target == null or not is_instance_valid(target):
-		_retarget_riposte_flyout(fly_label_id, retries_left)
+		_retarget_riposte_flyout(fly_icon_id, retries_left)
 		return
 	var target_node := target as Node
 	if target_node.has_signal("destroyed"):
 		target_node.destroyed.connect(
-			_on_riposte_target_destroyed.bind(fly_label_id),
+			_on_riposte_target_destroyed.bind(fly_icon_id),
 			CONNECT_ONE_SHOT
 		)
 	var tween := get_tree().create_tween()
-	riposte_flyouts[fly_label_id] = {
+	riposte_flyouts[fly_icon_id] = {
 		"retries_left": retries_left,
 		"tween": tween
 	}
-	var fly_control: Control = fly_label as Control
+	var sprite: Sprite2D = fly_icon as Sprite2D
 	var target_node_2d: Node2D = target_node as Node2D
-	if fly_control != null and target_node_2d != null:
-		var direction := target_node_2d.global_position - fly_control.global_position
+	if sprite != null and target_node_2d != null:
+		var direction: Vector2 = target_node_2d.global_position - sprite.global_position
 		if direction.length_squared() > 0.0:
-			fly_control.rotation = direction.angle() + PI
+			sprite.rotation = direction.angle() - PI * 0.5
 	tween.tween_property(
-		fly_label as Object,
+		fly_icon as Object,
 		"global_position",
 		(target_node as Node2D).global_position,
 		0.6
 	).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tween.tween_callback(_resolve_riposte_hit.bind(fly_label_id, target_id))
+	tween.tween_callback(_resolve_riposte_hit.bind(fly_icon_id, target_id))
 
-func _on_riposte_target_destroyed(_brick: Node, fly_label_id: int) -> void:
-	var retries_left: int = int(riposte_flyouts.get(fly_label_id, {}).get("retries_left", 0))
-	_retarget_riposte_flyout(fly_label_id, retries_left)
+func _on_riposte_target_destroyed(_brick: Node, fly_icon_id: int) -> void:
+	var retries_left: int = int(riposte_flyouts.get(fly_icon_id, {}).get("retries_left", 0))
+	_retarget_riposte_flyout(fly_icon_id, retries_left)
 
-func _retarget_riposte_flyout(fly_label_id: int, retries_left: int) -> void:
-	var fly_label: Object = instance_from_id(fly_label_id)
-	if fly_label == null or not is_instance_valid(fly_label):
-		riposte_flyouts.erase(fly_label_id)
+func _retarget_riposte_flyout(fly_icon_id: int, retries_left: int) -> void:
+	var fly_icon: Object = instance_from_id(fly_icon_id)
+	if fly_icon == null or not is_instance_valid(fly_icon):
+		riposte_flyouts.erase(fly_icon_id)
 		return
 	if retries_left <= 0:
-		riposte_flyouts.erase(fly_label_id)
-		(fly_label as Node).queue_free()
+		riposte_flyouts.erase(fly_icon_id)
+		(fly_icon as Node).queue_free()
 		return
-	var existing: Dictionary = riposte_flyouts.get(fly_label_id, {})
+	var existing: Dictionary = riposte_flyouts.get(fly_icon_id, {})
 	var tween: Tween = existing.get("tween", null)
 	if tween != null and is_instance_valid(tween):
 		tween.kill()
 	var new_target: Node = _pick_random_brick()
 	if new_target == null or not (new_target is Node2D):
-		riposte_flyouts.erase(fly_label_id)
-		(fly_label as Node).queue_free()
+		riposte_flyouts.erase(fly_icon_id)
+		(fly_icon as Node).queue_free()
 		return
-	riposte_flyouts[fly_label_id] = {
+	riposte_flyouts[fly_icon_id] = {
 		"retries_left": retries_left - 1,
 		"tween": tween
 	}
-	_start_riposte_reflect(fly_label_id, new_target.get_instance_id(), retries_left - 1)
+	_start_riposte_reflect(fly_icon_id, new_target.get_instance_id(), retries_left - 1)
 
-func _resolve_riposte_hit(fly_label_id: int, target_id: int) -> void:
-	var fly_label: Object = instance_from_id(fly_label_id)
-	if fly_label == null or not is_instance_valid(fly_label):
-		riposte_flyouts.erase(fly_label_id)
+func _resolve_riposte_hit(fly_icon_id: int, target_id: int) -> void:
+	var fly_icon: Object = instance_from_id(fly_icon_id)
+	if fly_icon == null or not is_instance_valid(fly_icon):
+		riposte_flyouts.erase(fly_icon_id)
 		return
 	var target: Object = instance_from_id(target_id)
 	if target == null or not is_instance_valid(target):
-		var retries_left: int = int(riposte_flyouts.get(fly_label_id, {}).get("retries_left", 0))
-		_retarget_riposte_flyout(fly_label_id, retries_left)
+		var retries_left: int = int(riposte_flyouts.get(fly_icon_id, {}).get("retries_left", 0))
+		_retarget_riposte_flyout(fly_icon_id, retries_left)
 		return
 	_apply_brick_damage_cap(target as Node, 999)
-	riposte_flyouts.erase(fly_label_id)
-	(fly_label as Node).queue_free()
+	riposte_flyouts.erase(fly_icon_id)
+	(fly_icon as Node).queue_free()
 
 func _spawn_wound_block_shield() -> void:
 	if hud == null or deck_stack == null:
 		return
-	var deck_rect := deck_stack.get_global_rect()
-	var shield_container := Control.new()
-	shield_container.size = deck_rect.size
-	shield_container.global_position = deck_rect.position
-	shield_container.pivot_offset = deck_rect.size * 0.5
-	shield_container.scale = Vector2.ONE * 0.2
-	shield_container.modulate = Color(1.0, 1.0, 1.0, 0.9)
-	hud.add_child(shield_container)
-
-	var shield := Label.new()
-	shield.text = "🛡️"
-	shield.add_theme_font_size_override("font_size", 36)
-	shield.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	shield.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	shield.autowrap_mode = TextServer.AUTOWRAP_OFF
-	if card_emoji_font:
-		shield.add_theme_font_override("font", card_emoji_font)
-	shield.set_anchors_preset(Control.PRESET_FULL_RECT)
-	shield.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	shield_container.add_child(shield)
-	var tween := get_tree().create_tween()
-	tween.tween_property(shield_container, "scale", Vector2.ONE * 1.4, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tween.parallel().tween_property(shield_container, "modulate:a", 0.0, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tween.tween_callback(shield_container.queue_free)
+	_pulse_icon(SHIELD_ICON, deck_stack.get_global_rect().get_center())
 
 func _refresh_mod_buttons() -> void:
 	for child in mods_buttons.get_children():

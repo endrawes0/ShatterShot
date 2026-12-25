@@ -31,4 +31,4 @@ The server starts a headless copy by default. Use `new_run(seed=12345, windowed=
 - `scripts/`: gameplay logic and managers; `scripts/Main.gd` coordinates the run loop.
 - `data/`: balancing and run content (encounters, variant policies, floor plans).
 - `themes/`: UI theme resources.
-- `assets/`: icons, logo, fonts, and audio.
+- `assets/`: icons, logo, card art, and audio.
