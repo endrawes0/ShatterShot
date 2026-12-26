@@ -15,6 +15,8 @@ func _check(condition: bool, label: String) -> void:
 
 func _check_active(key: String) -> void:
 	await create_timer(0.7).timeout
+	# Timers fire before tweens. At 8x speed one frame can span the whole fade.
+	await process_frame
 	var active: Array[String] = []
 	for name: String in music._music_players:
 		var player: AudioStreamPlayer = music._music_players[name]
