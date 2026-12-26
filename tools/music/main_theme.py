@@ -153,9 +153,15 @@ def compose():
 
 if __name__ == "__main__":
     from render import render
-    import combat
+    import combat, rooms
 
-    tracks = {"menu": ("MainMenu", compose, .59), "combat": ("Combat", combat.compose, .64)}
+    tracks = {
+        "menu": ("MainMenu", compose, .59),
+        "combat": ("Combat", combat.compose, .64),
+        "shop": ("Shop", rooms.shop, .57),
+        "rest": ("Rest", rooms.rest, .71),
+        "map": ("Map", rooms.route, .78),
+    }
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--track", choices=[*tracks, "all"], default="menu")
     parser.add_argument("--from-midi", type=Path, help="Render an edited score without rewriting the MIDI")

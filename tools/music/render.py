@@ -192,6 +192,8 @@ def render(midi: Path, output: Path, gain=.59):
             pan = position
             if track.name in ("Halo", "Felt", "Air") and key < 60:
                 pan = -position
+            if key < 45:
+                pan = 0
             if track.name == "Kit" and key in (42, 46, 70):
                 pan = -.26
             mix_note(part, sound * (velocity / 100) ** 1.35, start, pan)
