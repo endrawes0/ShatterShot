@@ -242,7 +242,6 @@ func continue_run() -> void:
 	if not has_run():
 		return
 	_menu_music_restart_after_run = false
-	stop_rest_music()
 	if run_instance.has_method("on_menu_closed"):
 		run_instance.on_menu_closed()
 	SceneNavigation.switch_to_scene(run_instance)

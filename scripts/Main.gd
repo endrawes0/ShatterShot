@@ -1598,6 +1598,7 @@ func _show_game_over() -> void:
 	_update_volley_prompt_visibility()
 
 func _show_reward_panel() -> void:
+	App.start_menu_music()
 	_show_single_panel(reward_panel)
 	if reward_manager:
 		reward_manager.apply_panel_copy()

@@ -25,6 +25,7 @@ check() {
 check '' --import
 check 'Scene validation OK' --script res://scripts/validate_scenes.gd
 check 'Popup tests OK' --fixed-fps 60 --script "$root/tests/popups.gd"
+check 'Music tests OK' --script "$root/tests/music.gd"
 for suite in gameplay cards encounters save journey pilot; do
   case "$suite" in
     gameplay) marker="Regression" ;;
