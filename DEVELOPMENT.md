@@ -9,6 +9,24 @@
 - Use `./start.sh --print-binary` to check the selected editor. Set `GODOT_BIN` to override detection.
 - On WSLg, the launcher and windowed MCP player prefer the local XWayland socket and Mesa D3D12 when available. This bypasses the native Wayland startup hang and ignores legacy indirect GL settings for the game process. Try `LIBGL_ALWAYS_SOFTWARE=1 ./start.sh --release --windowed` for software rendering. An explicit `--display-driver` bypasses automatic display selection.
 
+## Main theme
+
+*Afterglow* is a 32-bar loop in D minor at 100 BPM. The game plays `assets/music/MainMenuTheme.ogg`. The editable score and stereo synthesizer live in `tools/music/`. Only rebuilding the music requires `uv` and FFmpeg with libvorbis.
+
+Edit the melody, chord voicings and accompaniment in `main_theme.py`. Running the following command replaces both `Afterglow.mid` and the game audio.
+
+```sh
+uv run tools/music/main_theme.py
+```
+
+To audition MIDI edits from a DAW without rewriting the score or game audio, keep the five track names, one tempo on the conductor track, and the full 32-bar loop length. Export a Type 1 MIDI file and render it with the game's instruments.
+
+```sh
+uv run tools/music/main_theme.py --from-midi tools/music/Afterglow.mid --output /tmp/preview.ogg
+```
+
+The renderer wraps note releases, echoes and room reflections across the loop boundary. Godot handles the fade when changing tracks.
+
 ## Verification
 Run `tests/run.sh` on Linux with Godot 4.5.1 and GNU `timeout`. The suite copies the game to a temporary project with isolated user data. It imports assets, validates scenes, exercises physics and gameplay, and tests all three desktop packs. It requires no export templates. The route test selects map actions and applies scripted brick damage to cover the three-act progression. The input pilot also plays through actual movement, launches and menu actions. The suite checks card rules, encounters, checkpoint recovery, inventory, HUD forecasts, dense multiball physics and quit paths. Each suite gets isolated user data.
 
