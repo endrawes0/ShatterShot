@@ -11,7 +11,7 @@
 
 ## Main theme
 
-*Afterglow* is a 32-bar loop in D minor at 100 BPM. The game plays `assets/music/MainMenuTheme.ogg`. The editable score and stereo synthesizer live in `tools/music/`. Only rebuilding the music requires `uv` and FFmpeg with libvorbis.
+*Afterglow* is a 32-bar lo-fi hip-hop loop in D minor at 80 BPM. The game plays `assets/music/MainMenuTheme.ogg`. The editable score and stereo synthesizer live in `tools/music/`. Only rebuilding the music requires `uv` and FFmpeg with libvorbis.
 
 Edit the melody, chord voicings and accompaniment in `main_theme.py`. Running the following command replaces both `Afterglow.mid` and the game audio.
 

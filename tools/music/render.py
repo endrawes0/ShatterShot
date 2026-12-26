@@ -20,15 +20,24 @@ def band(samples, lo, hi):
 
 def drums(key, t, duration, rng):
     noise = rng.standard_normal(t.size)
-    if key == 36:  # Pitched kick settling on G1.
-        phase = TAU * (49 * t + 2.7 * (1 - np.exp(-t * 48)))
-        return 0.48 * np.tanh(1.8 * np.sin(phase)) * np.exp(-10 * t) + 0.045 * noise * np.exp(-300 * t)
+    if key == 36:
+        # Soft-clipped thump with a short felt-beater transient.
+        phase = TAU * (53 * t + 2.2 * (1 - np.exp(-t * 45)))
+        thump = .58 * np.tanh(1.65 * np.sin(phase)) * np.exp(-10 * t)
+        return thump + .12 * band(noise, 450, 3200) * np.exp(-180 * t)
+    if key == 37:
+        wood = np.sin(TAU * 486 * t) + .47 * np.sin(TAU * 1264 * t)
+        return (.19 * wood + .22 * band(noise, 850, 4800)) * np.exp(-52 * t)
     if key == 38:
-        snap = band(noise, 950, 7600) * (1 + np.cos(280 * t) * np.exp(-35 * t))
-        body = np.sin(TAU * (188 * t + 0.8 * (1 - np.exp(-t * 90))))
-        return (0.22 * body + 0.23 * snap) * np.exp(-16 * t)
-    if key == 42:
-        return 0.16 * band(noise, 6300, 13700) * np.exp(-38 * t)
+        # Staggered bursts of noise behind the drumhead give the backbeat a clap.
+        bursts = sum(np.where(t >= at, np.exp(-125 * (t - at)), 0) for at in (0, .011, .023))
+        snap = band(noise, 680, 5700) * (.29 * bursts + .26 * np.exp(-15 * t))
+        body = np.sin(TAU * (176 * t + .56 * (1 - np.exp(-t * 110))))
+        return .30 * body * np.exp(-24 * t) + snap
+    if key in (42, 46):
+        ring = sum(np.sin(TAU * hz * t) for hz in (5876, 7231, 8693))
+        metal = band(noise, 5200, 11800) + .09 * ring
+        return .19 * metal * np.exp(-(40 if key == 42 else 11) * t)
     if key == 49:  # Reverse cymbal, with a soft tail on the downbeat.
         rise = np.exp(np.minimum(0, t - duration) * 3.8)
         return 0.07 * band(noise, 1800, 10800) * rise * np.exp(-np.maximum(0, t - duration) * 6)
@@ -36,35 +45,34 @@ def drums(key, t, duration, rng):
 
 
 def voice(name, key, duration, rng):
-    tail = {"Glass": 1.6, "Embers": 0.9, "Halo": 2.8, "Pulse": 0.45, "Kit": 0.9}[name]
+    tail = {"Glass": 1.2, "Embers": .35, "Halo": 1.2, "Pulse": .45, "Kit": .75}[name]
     t = np.arange(round((duration + tail) * RATE)) / RATE
     if name == "Kit":
         return drums(key, t, duration, rng)
     phase = TAU * 440 * 2 ** ((key - 69) / 12) * t
     if name == "Glass":
-        # Struck FM tine with a sustained, gently vibrating reed underneath.
-        p = phase + 0.13 * np.sin(TAU * 5.1 * t) * (1 - np.exp(-3 * t))
-        tine = np.sin(p + 1.55 * np.exp(-8 * t) * np.sin(2.005 * p))
-        reed = 0.31 * np.sin(2 * p) + 0.13 * np.sin(3.002 * p) + 0.3 * np.sin(p * 0.998)
-        body = (tine + reed) * (0.53 + 0.47 * np.exp(-4 * t))
-        strike = 0.25 * np.sin(4.12 * phase) * np.exp(-16 * t)
-        return 0.17 * (body + strike) * envelope(t, duration, .006, .19)
+        # Scoop up to the melody, then bring in a little vibrato.
+        p = phase * (1 - .032 * np.exp(-26 * t))
+        p += .27 * np.sin(TAU * 4.7 * t) * (1 - np.exp(-3 * t))
+        reed = np.sin(p) + .22 * np.sin(2 * p) + .12 * np.sin(3.002 * p)
+        tine = np.sin(p + 1.1 * np.sin(2.003 * p)) * np.exp(-10 * t)
+        return .155 * (reed + .51 * tine) * envelope(t, duration, .018, .13)
     if name == "Embers":
-        pluck = np.sin(phase + 1.3 * np.sin(phase) * np.exp(-10 * t))
-        return 0.18 * pluck * np.exp(-7 * t) * envelope(t, duration, .002, .12)
+        # The high harmonics of a palm-muted string decay first.
+        pluck = sum(np.sin(h * phase) * np.exp(-h * 5 * t) for h in range(1, 6))
+        scrape = band(rng.standard_normal(len(t)), 900, 3900) * np.exp(-90 * t)
+        return .094 * (pluck + 1.1 * scrape) * envelope(t, duration, .001, .027)
     if name == "Halo":
-        # Pairs of slowly drifting oscillators. Stagger the vibrato for each voice.
-        offset = rng.uniform(0, TAU)
-        drift = 0.55 * np.sin(1.9 * t + offset)
-        a = phase * 0.997 + drift
-        b = phase * 1.003 - drift
-        pad = np.sin(a) + np.sin(b) + 0.46 * np.sin(2 * a) + 0.24 * np.sin(3 * b)
-        pad += (0.2 + 0.14 * np.sin(t * 2.6 + offset)) * np.sin(4 * b)
-        return 0.085 * pad * envelope(t, duration, .24, .35)
+        # Electric piano tines. The brassier sidebands die before the fundamental.
+        p = phase + .12 * np.sin(TAU * 3.8 * t)
+        bell = np.sin(p + 1.18 * np.sin(2.007 * p) * np.exp(-5.2 * t))
+        body = np.sin(p * .998) + .27 * np.sin(2 * p)
+        return .111 * (bell + .63 * body) * np.exp(-1.08 * t) * envelope(t, duration, .004, .13)
     if name == "Pulse":
-        osc = np.sin(phase) + .36 * np.sin(2 * phase) + .18 * np.sin(3 * phase)
-        pick = (.28 * np.sin(4 * phase) + .16 * np.sin(5 * phase)) * np.exp(-9 * t)
-        return .26 * np.tanh(osc + pick) * envelope(t, duration, .012, .05) * (.65 + .35 * np.exp(-2 * t))
+        p = phase + .22 * (1 - np.exp(-55 * t))
+        finger = (.55 * np.sin(3 * p) + .31 * np.sin(5 * p)) * np.exp(-13 * t)
+        osc = np.sin(p) + .36 * np.sin(2 * p) + finger
+        return .34 * np.tanh(osc * 1.24) * envelope(t, duration, .006, .046) * np.exp(-.52 * t)
     raise ValueError(f"Unmapped part {name}")
 
 
@@ -97,14 +105,14 @@ def mix_note(stereo, sound, start, pan):
 
 
 def space(stereo, beat, rng):
-    # Stereo dotted-eighth returns and a diffuse, damped room. Circular
+    # Short stereo returns and a diffuse, damped room. Circular
     # convolution keeps the room alive across the loop without a fade to silence.
     wet = np.zeros_like(stereo)
     t = np.arange(round(2.8 * RATE)) / RATE
     for side in (0, 1):
         src = stereo[:, side]
-        wet[:, 1 - side] += .23 * np.roll(src, round(beat * .75 * RATE))
-        wet[:, side] += .10 * np.roll(src, round(beat * 1.5 * RATE))
+        wet[:, 1 - side] += .16 * np.roll(src, round(beat * .54 * RATE))
+        wet[:, side] += .065 * np.roll(src, round(beat * 1.04 * RATE))
         room = rng.standard_normal(len(t)) * np.exp(-2.65 * t) * (t > .033)
         room = band(room, 240, 6600)
         room /= np.linalg.norm(room)
@@ -114,6 +122,18 @@ def space(stereo, beat, rng):
     return wet
 
 
+def tape(stereo):
+    # Pitch drift repeats over the full loop. Keep the bass and drums stable.
+    frames = len(stereo)
+    phase = np.arange(frames) * (TAU / frames)
+    delay = RATE * (.00052 * np.sin(69 * phase) + .000047 * np.sin(551 * phase))
+    index = np.arange(frames) + delay
+    left = np.floor(index).astype(int)
+    blend = (index - left).astype(np.float32)[:, None]
+    shifted = stereo[left % frames] * (1 - blend) + stereo[(left + 1) % frames] * blend
+    return np.tanh(shifted * 2) * .54
+
+
 def render(midi: Path, output: Path):
     score = MidiFile(midi)
     tempo = next(m.tempo for m in score.tracks[0] if m.type == "set_tempo")
@@ -121,18 +141,35 @@ def render(midi: Path, output: Path):
     rng = np.random.default_rng(576)
     mix = np.zeros((round(score.length * RATE), 2), dtype=np.float32)
     send = np.zeros_like(mix)
+    kit = np.zeros_like(mix)
+    bass = np.zeros_like(mix)
+    duck = np.ones(len(mix), dtype=np.float32)
+    t = np.arange(round(.30 * RATE)) / RATE
+    release = 1 - .36 * (1 - np.exp(-450 * t)) * np.exp(-15 * t)
     for track in score.tracks[1:]:
         part = np.zeros_like(mix)
         for start, key, duration, velocity in notes(track, score.ticks_per_beat, tempo):
             sound = voice(track.name, key, duration, rng)
-            pan = {"Glass": 0, "Embers": .48 if key > 70 else -.48,
-                   "Halo": .54 if key % 2 else -.54, "Pulse": 0,
-                   "Kit": .24 if key == 42 else 0}[track.name]
+            if track.name == "Kit" and key == 36:
+                index = (round(start * RATE) + np.arange(len(release))) % len(mix)
+                duck[index] = np.minimum(duck[index], release)
+            pan = {"Glass": 0, "Embers": .52, "Halo": .55 if key >= 60 else -.55,
+                   "Pulse": 0, "Kit": -.26 if key in (42, 46) else 0}[track.name]
             mix_note(part, sound * (velocity / 100) ** 1.35, start, pan)
-        mix += part
-        send += part * {"Glass": 1, "Embers": .8, "Halo": .45, "Pulse": 0, "Kit": .13}[track.name]
-    mix += space(send, beat, rng)
-    mix = np.tanh(mix * 1.10) * 0.62
+        if track.name == "Halo":
+            # Electric piano tremolo moves between speakers once per beat.
+            tremolo = .31 * np.sin(TAU * np.arange(len(part)) / (RATE * beat))
+            part[:, 0] *= 1 + tremolo
+            part[:, 1] *= 1 - tremolo
+        if track.name == "Kit":
+            kit += part
+        elif track.name == "Pulse":
+            bass += part
+        else:
+            mix += part
+        send += part * {"Glass": 1, "Embers": .52, "Halo": .28, "Pulse": 0, "Kit": .09}[track.name]
+    mix = tape(mix + space(send, beat, rng))
+    mix = np.tanh(kit + (mix + bass) * duck[:, None]) * .59
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(RATE),
                     "-ac", "2", "-i", "-", "-c:a", "libvorbis", "-q:a", "5", "-fflags", "+bitexact",
                     "-metadata", "title=Afterglow", "-metadata", "album=ShatterShot", str(output)],
