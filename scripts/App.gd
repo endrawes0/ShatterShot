@@ -18,8 +18,6 @@ var _layout_resolution_cache: Vector2i = Vector2i.ZERO
 var _layout_size_cache: Vector2 = Vector2.ZERO
 var _global_theme: Theme = null
 var _feedback: ButtonFeedback = ButtonFeedback.new()
-var _menu_music_restart_after_run: bool = false
-var _rest_music_active_until_planning: bool = false
 var _settings: GameSettings
 var _test_lab_unlocked: bool = false
 var _quitting: bool = false
@@ -185,10 +183,6 @@ func _dispose_run() -> void:
 		run_instance = null
 
 func _prepare_run() -> void:
-	_menu_music_restart_after_run = false
-	stop_combat_music()
-	stop_shop_music()
-	stop_rest_music()
 	_dispose_run()
 	run_instance = RUN_SCENE.instantiate()
 	run_instance.set_test_lab_enabled(_test_lab_unlocked, false)
@@ -230,32 +224,24 @@ func start_practice(room_type: String, act_index: int, layout_id: String, floor_
 func end_run_to_menu() -> void:
 	if has_run() and run_instance.can_archive() and has_saved_run():
 		run_archive.abandon()
-	_menu_music_restart_after_run = false
-	stop_combat_music()
-	stop_shop_music()
-	stop_rest_music()
 	_dispose_run()
 	show_menu()
-	start_menu_music()
 
 func continue_run() -> void:
 	if not has_run():
 		return
-	_menu_music_restart_after_run = false
 	if run_instance.has_method("on_menu_closed"):
 		run_instance.on_menu_closed()
 	SceneNavigation.switch_to_scene(run_instance)
 
 func show_menu() -> void:
 	_ensure_menu()
-	if _menu_music_restart_after_run:
-		start_menu_music()
-		_menu_music_restart_after_run = false
 	if run_instance and is_instance_valid(run_instance):
 		if run_instance.has_method("on_menu_opened"):
 			run_instance.on_menu_opened()
 		SceneNavigation.show_menu_overlay()
 		return
+	play_music("menu")
 	SceneNavigation.switch_to_scene(menu_instance)
 
 func _ensure_menu() -> void:
@@ -319,7 +305,6 @@ func _show_help_overlay() -> void:
 
 func show_test_lab() -> void:
 	_prepare_run()
-	stop_menu_music()
 	run_instance.set_test_lab_enabled(true, true)
 	_enter_run()
 
@@ -428,9 +413,6 @@ func _apply_graphics_settings(apply_window: bool = true) -> void:
 		root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
 		root.content_scale_size = Vector2(get_layout_resolution())
 
-func notify_run_completed() -> void:
-	_menu_music_restart_after_run = true
-
 func _save_settings() -> void:
 	_settings.master = get_audio_master()
 	_settings.music = get_audio_music()
@@ -465,34 +447,8 @@ func get_audio_music() -> float:
 func get_audio_sfx() -> float:
 	return _audio_get_float("get_audio_sfx", 1.0)
 
-func start_combat_music() -> void:
-	_audio_call("start_combat_music")
-
-func stop_combat_music() -> void:
-	_audio_call("stop_combat_music")
-
-func start_shop_music() -> void:
-	_audio_call("start_shop_music")
-
-func stop_shop_music() -> void:
-	_audio_call("stop_shop_music")
-
-func start_rest_music() -> void:
-	_rest_music_active_until_planning = true
-	_audio_call("start_rest_music")
-
-func stop_rest_music() -> void:
-	_rest_music_active_until_planning = false
-	_audio_call("stop_rest_music")
-
-func is_rest_music_active() -> bool:
-	return _rest_music_active_until_planning
-
-func start_menu_music() -> void:
-	_audio_call("start_menu_music")
-
-func stop_menu_music() -> void:
-	_audio_call("stop_menu_music")
+func play_music(room: String, planning: bool = false) -> void:
+	_audio_call("play_music", [room, planning])
 
 func play_bounce_sfx(player: AudioStreamPlayer) -> void:
 	_audio_call("play_bounce_sfx", [player])

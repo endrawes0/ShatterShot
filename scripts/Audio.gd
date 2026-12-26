@@ -1,24 +1,17 @@
 extends Node
 
-const MUSIC_CONFIG_RESOURCE_PATH: String = "res://data/music.tres"
-const MENU_THEME_STREAM_PATH: String = "res://assets/music/MainMenuTheme.ogg"
-const COMBAT_THEME_STREAM_PATH: String = "res://assets/music/CombatTheme.ogg"
-const SHOP_THEME_STREAM_PATH: String = "res://assets/music/ShopTheme.ogg"
-const REST_THEME_STREAM_PATH: String = "res://assets/music/RestTheme.ogg"
-const MUSIC_MENU: String = "menu"
-const MUSIC_COMBAT: String = "combat"
-const MUSIC_SHOP: String = "shop"
-const MUSIC_REST: String = "rest"
+const MUSIC: MusicConfig = preload("res://data/music.tres")
+const PHASE_FADE: float = 0.20
 const BOUNCE_BASE_FREQ: float = 200.0
 const BOUNCE_FREQ_VARIANCE: float = 20.0
 const BOSS_DROP_FREQ_START: float = 60.0
 const BOSS_DROP_FREQ_END: float = 20.0
 const MUSIC_ATTENUATION: float = 0.5
 
-var _music_players: Dictionary = {}
-var _music_should_play: Dictionary = {}
-var _music_tweens: Dictionary = {}
-var _music_config: MusicConfig = null
+var _music_players: Dictionary[String, AudioStreamPlayer] = {}
+var _music_tweens: Dictionary[String, Tween] = {}
+var _active_key: String = ""
+var _active_track: MusicTrackConfig
 var _settings_audio_master: float = 1.0
 var _settings_audio_music: float = 1.0
 var _settings_audio_sfx: float = 1.0
@@ -36,7 +29,6 @@ func _ready() -> void:
 			AudioServer.output_device = devices[1]
 	_ensure_audio_buses()
 	add_child(impacts)
-	_load_music_config()
 
 func set_audio_levels(master: float, music: float, sfx: float) -> void:
 	_settings_audio_master = clampf(master, 0.0, 1.0)
@@ -53,36 +45,39 @@ func get_audio_music() -> float:
 func get_audio_sfx() -> float:
 	return _settings_audio_sfx
 
-func start_combat_music() -> void:
-	_start_music_with_config(MUSIC_COMBAT)
+func play_music(room: String, planning: bool = false) -> void:
+	var track: MusicTrackConfig = MUSIC.tracks.get(room)
+	if track == null or track.stream == null:
+		push_error("Missing soundtrack entry for " + room)
+		return
+	var quiet: bool = planning and track.planning != null
+	var key: String = room + "_planning" if quiet else room
+	var player: AudioStreamPlayer = _ensure_music_player(key, track.planning if quiet else track.stream)
+	if key == _active_key and player.playing:
+		return
 
-func stop_combat_music() -> void:
-	_stop_music_with_config(MUSIC_COMBAT)
-
-func start_shop_music() -> void:
-	_start_music_with_config(MUSIC_SHOP)
-
-func stop_shop_music() -> void:
-	_stop_music_with_config(MUSIC_SHOP)
-
-func start_rest_music() -> void:
-	_start_music_with_config(MUSIC_REST)
-
-func stop_rest_music() -> void:
-	_stop_music_with_config(MUSIC_REST)
-
-func start_menu_music() -> void:
-	_start_music_with_config(MUSIC_MENU)
-
-func stop_menu_music() -> void:
-	_stop_music_with_config(MUSIC_MENU)
+	# Each encounter has two arrangements with identical bar lines and loop
+	# lengths. Carry the playhead across a phase change, even between volleys.
+	var same_room: bool = track == _active_track
+	var offset: float = 0.0
+	if _active_track != null:
+		var previous: AudioStreamPlayer = _music_players[_active_key]
+		if same_room and previous.playing:
+			offset = fposmod(previous.get_playback_position(), player.stream.get_length())
+		_fade_music(_active_key, false, PHASE_FADE if same_room else _active_track.fade_out)
+	_active_track = track
+	_active_key = key
+	if not player.playing:
+		player.volume_linear = 0.0001
+		player.play(offset)
+	_fade_music(key, true, PHASE_FADE if same_room else track.fade_in)
 
 func stop_all_music() -> void:
-	_music_should_play.clear()
+	_active_key = ""
+	_active_track = null
 	for key: String in _music_players:
 		_kill_music_tween(key)
-		var player: AudioStreamPlayer = _music_players[key]
-		player.stop()
+		_music_players[key].stop()
 
 func play_bounce_sfx(player: AudioStreamPlayer) -> void:
 	if player == null:
@@ -116,154 +111,39 @@ func _ensure_audio_bus(bus_name: String) -> void:
 	AudioServer.set_bus_name(index, bus_name)
 	AudioServer.set_bus_send(index, "Master")
 
-func _load_music_config() -> void:
-	var loaded := ResourceLoader.load(MUSIC_CONFIG_RESOURCE_PATH, "", ResourceLoader.CACHE_MODE_IGNORE)
-	if loaded is MusicConfig:
-		_music_config = loaded
-	else:
-		_music_config = _build_default_music_config()
-
-func _build_default_music_config() -> MusicConfig:
-	var config := MusicConfig.new()
-	config.menu = _build_track_config(MENU_THEME_STREAM_PATH, 1.6, 1.2)
-	config.combat = _build_track_config(COMBAT_THEME_STREAM_PATH, 1.0, 2.0)
-	config.shop = _build_track_config(SHOP_THEME_STREAM_PATH, 1.0, 2.0)
-	config.rest = _build_track_config(REST_THEME_STREAM_PATH, 1.0, 4.0)
-	return config
-
-func _build_track_config(path: String, fade_in: float, fade_out: float) -> MusicTrackConfig:
-	var track := MusicTrackConfig.new()
-	track.stream = _load_audio_stream(path)
-	track.fade_in = max(0.0, fade_in)
-	track.fade_out = max(0.0, fade_out)
-	return track
-
-func _load_audio_stream(path: String) -> AudioStream:
-	if path.is_empty():
-		return null
-	var loaded := ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE)
-	return loaded as AudioStream
-
-func _start_music_with_config(key: String) -> void:
-	_stop_other_music(key)
-	var track := _get_music_track(key)
-	_start_music(key, track)
-
-func _stop_music_with_config(key: String) -> void:
-	var track := _get_music_track(key)
-	_stop_music(key, track)
-
-func _all_music_keys() -> Array[String]:
-	return [MUSIC_MENU, MUSIC_COMBAT, MUSIC_SHOP, MUSIC_REST]
-
-func _stop_other_music(active_key: String) -> void:
-	for key in _all_music_keys():
-		if key != active_key and _music_should_play.get(key, false):
-			_stop_music_with_config(key)
-
-func _get_music_track(key: String) -> MusicTrackConfig:
-	if _music_config == null:
-		return null
-	match key:
-		MUSIC_MENU:
-			return _music_config.menu
-		MUSIC_COMBAT:
-			return _music_config.combat
-		MUSIC_SHOP:
-			return _music_config.shop
-		MUSIC_REST:
-			return _music_config.rest
-	return null
-
-func _start_music(key: String, track: MusicTrackConfig) -> void:
-	_music_should_play[key] = true
-	if track == null or track.stream == null:
-		return
-	var fade_in: float = max(0.0, track.fade_in)
-	_ensure_music_player(key, track.stream)
-	_fade_in_music(key, fade_in)
-
-func _stop_music(key: String, track: MusicTrackConfig) -> void:
-	_music_should_play[key] = false
-	if track == null:
-		return
-	var fade_out: float = max(0.0, track.fade_out)
-	_fade_out_music(key, fade_out)
-
 func _ensure_music_player(key: String, stream: AudioStream) -> AudioStreamPlayer:
-	var player := _get_music_player(key)
-	if player != null:
-		if player.stream != stream:
-			player.stream = stream
-			_configure_stream_loop(player.stream)
-		return player
-	player = AudioStreamPlayer.new()
+	if _music_players.has(key):
+		return _music_players[key]
+	var player: AudioStreamPlayer = AudioStreamPlayer.new()
 	player.stream = stream
 	player.bus = "Music"
 	player.process_mode = Node.PROCESS_MODE_ALWAYS
-	_configure_stream_loop(player.stream)
-	var on_finished := Callable(self, "_on_music_finished").bind(key)
-	if not player.finished.is_connected(on_finished):
-		player.finished.connect(on_finished)
+	if stream is AudioStreamOggVorbis:
+		stream.loop = true
+	elif stream is AudioStreamWAV:
+		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	player.finished.connect(_on_music_finished.bind(key))
 	add_child(player)
 	_music_players[key] = player
 	return player
 
-func _configure_stream_loop(stream: AudioStream) -> void:
-	if stream is AudioStreamOggVorbis:
-		(stream as AudioStreamOggVorbis).loop = true
-	elif stream is AudioStreamWAV:
-		(stream as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
-
-func _get_music_player(key: String) -> AudioStreamPlayer:
-	if _music_players.has(key):
-		var player: AudioStreamPlayer = _music_players.get(key)
-		if player != null and is_instance_valid(player):
-			return player
-		_music_players.erase(key)
-	return null
-
 func _on_music_finished(key: String) -> void:
-	if not bool(_music_should_play.get(key, false)):
-		return
-	var player := _get_music_player(key)
-	if player and is_instance_valid(player):
-		player.play()
+	if key == _active_key:
+		_music_players[key].play()
 
-func _fade_in_music(key: String, duration: float) -> void:
-	var player := _get_music_player(key)
-	if player == null:
-		return
+func _fade_music(key: String, rising: bool, seconds: float) -> void:
 	_kill_music_tween(key)
-	if not player.playing:
-		player.volume_db = -80.0
-		player.play()
-	elif is_zero_approx(player.volume_db):
-		return
-	var tween := create_tween()
-	tween.tween_property(player, "volume_db", 0.0, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	_music_tweens[key] = tween
-
-func _fade_out_music(key: String, duration: float) -> void:
-	var player := _get_music_player(key)
-	if player == null:
-		return
-	if not player.playing:
-		player.stop()
-		return
-	_kill_music_tween(key)
-	var tween := create_tween()
-	tween.tween_property(player, "volume_db", -80.0, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
-	tween.tween_callback(func() -> void:
-		if player and is_instance_valid(player):
-			player.stop()
-			player.volume_db = 0.0
-	)
+	var player: AudioStreamPlayer = _music_players[key]
+	var tween: Tween = create_tween()
+	# Fade amplitude so the midpoint stays audible through short transitions.
+	tween.tween_property(player, "volume_linear", 1.0 if rising else 0.0001, seconds)
+	if not rising:
+		tween.tween_callback(player.stop)
 	_music_tweens[key] = tween
 
 func _kill_music_tween(key: String) -> void:
 	var tween: Tween = _music_tweens.get(key)
-	if tween and tween.is_running():
+	if tween and tween.is_valid():
 		tween.kill()
 	_music_tweens.erase(key)
 

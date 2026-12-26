@@ -13,7 +13,6 @@ func resolve() -> void:
 		return
 	in_progress = true
 	game.forfeit_dialog.hide()
-	App.stop_combat_music()
 	game._hide_all_panels()
 	game.post_clear_catch_active = true
 	game.combat.reserve = 0

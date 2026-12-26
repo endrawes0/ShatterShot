@@ -187,7 +187,7 @@ var current_is_boss: bool = false
 var current_is_elite: bool = false
 var current_pattern: String = "grid"
 var encounter_speed_boost: bool = false
-var encounter_has_launched: bool = false
+var encounter_music: String = "combat"
 var act_ball_speed_multiplier: float = 1.0
 var act_threat_multiplier: float = 1.0
 var deck_return_info: String = ""
@@ -738,10 +738,7 @@ func _show_map() -> void:
 		var first_room: bool = run.floor_index == 0 and map_manager.current_room_id.is_empty()
 		if not App.run_archive.save_room(self, first_room):
 			_show_toast(App.run_archive.notice, Color.ORANGE, 3.0)
-	App.stop_shop_music()
-	var rest_active: bool = App.is_rest_music_active()
-	if not rest_active:
-		App.start_menu_music()
+	App.play_music("map")
 	_hide_all_panels()
 	map_panel.visible = true
 	_update_map_label()
@@ -1036,9 +1033,6 @@ func _begin_encounter(is_elite: bool, is_boss: bool) -> void:
 	if not mods.persist_enabled():
 		active_ball_mod = ""
 	current_is_elite = is_elite
-	encounter_has_launched = false
-	App.stop_rest_music()
-	App.start_menu_music()
 	if practice_mode:
 		active_act_config = _load_act_config(_practice_act_index)
 		if active_act_config == null:
@@ -1063,6 +1057,9 @@ func _begin_encounter(is_elite: bool, is_boss: bool) -> void:
 		act_threat_multiplier *= balance_data.challenge_threat
 	_reset_deck_for_next_floor()
 	current_is_boss = is_boss
+	encounter_music = "elite" if is_elite else "combat"
+	if is_boss:
+		encounter_music = "boss%d" % clampi(active_act_config.act_index, 1, 3)
 	var config := encounter_manager.build_config_from_floor(run.floor_index, is_elite, is_boss)
 	_apply_act_config_to_encounter(config, is_elite, is_boss, active_act_config)
 	playfield.set_act(active_act_config.act_index)
@@ -1076,9 +1073,7 @@ func _begin_encounter(is_elite: bool, is_boss: bool) -> void:
 	_start_turn()
 
 func _start_turn() -> void:
-	if not encounter_has_launched:
-		App.stop_rest_music()
-		App.start_menu_music()
+	App.play_music(encounter_music, true)
 	run.begin_turn()
 	card_context.begin_turn()
 	combat.begin_turn(run.volley_ball_bonus_base + pending_next_encounter_bonus_balls)
@@ -1111,9 +1106,7 @@ func _end_turn() -> void:
 
 func _launch_volley() -> void:
 	_refresh_hand()
-	encounter_has_launched = true
-	App.stop_menu_music()
-	App.start_combat_music()
+	App.play_music(encounter_music)
 	combat.reserve = combat.extra_balls
 	_spawn_volley_ball()
 	info_label.text = "Volley in motion."
@@ -1407,10 +1400,7 @@ func test_lab_pass_level() -> void:
 	_end_encounter()
 
 func _show_shop() -> void:
-	App.stop_menu_music()
-	var rest_active: bool = App.is_rest_music_active()
-	if not rest_active:
-		App.start_shop_music()
+	App.play_music("shop")
 	_show_single_panel(shop_panel)
 	if shop_label:
 		shop_label.text = "Shop"
@@ -1574,20 +1564,14 @@ func _apply_shop_entry_cards(amount: int) -> int:
 	return run.shop_entry_card_bonus
 
 func _show_rest(kind: String = "rest") -> void:
-	App.stop_menu_music()
-	App.stop_combat_music()
-	App.stop_shop_music()
-	App.start_rest_music()
+	App.play_music("rest")
 	_hide_all_panels()
 	journey.show_room(kind)
 	_update_labels()
 	_update_volley_prompt_visibility()
 
 func _show_game_over() -> void:
-	App.stop_combat_music()
-	App.stop_shop_music()
-	App.stop_rest_music()
-	App.notify_run_completed()
+	App.play_music("defeat")
 	_clear_active_balls()
 	_update_labels()
 	_hide_all_panels()
@@ -1598,7 +1582,7 @@ func _show_game_over() -> void:
 	_update_volley_prompt_visibility()
 
 func _show_reward_panel() -> void:
-	App.start_menu_music()
+	App.play_music("map")
 	_show_single_panel(reward_panel)
 	if reward_manager:
 		reward_manager.apply_panel_copy()
@@ -1721,8 +1705,7 @@ func _render_treasure_rewards(rewards: Array[Dictionary]) -> void:
 		treasure_rewards.add_child(label)
 
 func _show_victory() -> void:
-	App.stop_combat_music()
-	App.notify_run_completed()
+	App.play_music("victory")
 	_clear_active_balls()
 	_update_labels()
 	_hide_all_panels()
@@ -1856,10 +1839,14 @@ func apply_gameplay_settings() -> void:
 		paddle.speed = run.base_paddle_speed
 
 func on_menu_opened() -> void:
+	if state in [GameState.VICTORY, GameState.GAME_OVER]:
+		App.play_music("menu")
 	hud.visible = false
 	unlock_manager.flush_progress()
 
 func on_menu_closed() -> void:
+	if state in [GameState.VICTORY, GameState.GAME_OVER]:
+		App.play_music("victory" if state == GameState.VICTORY else "defeat")
 	hud.visible = true
 
 func _clear_active_balls() -> void:

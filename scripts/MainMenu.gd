@@ -30,7 +30,8 @@ var _pattern_registry: PatternRegistry = PatternRegistry.new()
 
 func _ready() -> void:
 	App.menu_instance = self
-	App.start_menu_music()
+	if not App.has_run():
+		App.play_music("menu")
 	start_button.pressed.connect(_open_seed_dialog)
 	continue_button.pressed.connect(_continue_or_practice)
 	if end_button:

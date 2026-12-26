@@ -234,10 +234,7 @@ func _run_rest_transition() -> void:
 	var fade_seconds: float = DEFAULT_FADE_SECONDS
 	var pause_seconds: float = DEFAULT_PAUSE_SECONDS
 
-	App.stop_menu_music()
-	App.stop_combat_music()
-	App.stop_shop_music()
-	App.start_rest_music()
+	App.play_music("rest")
 
 	if not _prev_plan.is_empty():
 		_show_map_preview_from_plan(_prev_plan)
