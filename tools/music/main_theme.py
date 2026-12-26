@@ -153,7 +153,8 @@ def compose():
 
 if __name__ == "__main__":
     from render import render
-    import combat, rooms
+    from functools import partial
+    import combat, encounters, outcomes, rooms
 
     tracks = {
         "menu": ("MainMenu", compose, .59),
@@ -161,7 +162,17 @@ if __name__ == "__main__":
         "shop": ("Shop", rooms.shop, .57),
         "rest": ("Rest", rooms.rest, .71),
         "map": ("Map", rooms.route, .78),
+        "victory": ("Victory", outcomes.victory, .63),
+        "defeat": ("Defeat", outcomes.defeat, .70),
+        "elite": ("Elite", encounters.elite, .65),
+        "boss1": ("Boss1", encounters.warden, .67),
+        "boss2": ("Boss2", encounters.leviathan, .67),
+        "boss3": ("Boss3", encounters.crown, .65),
     }
+    for room in encounters.FIGHTS:
+        key = "planning" if room == "combat" else room + "_planning"
+        asset = "Planning" if room == "combat" else tracks[room][0] + "Planning"
+        tracks[key] = (asset, partial(encounters.planning, room), .78)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--track", choices=[*tracks, "all"], default="menu")
     parser.add_argument("--from-midi", type=Path, help="Render an edited score without rewriting the MIDI")
