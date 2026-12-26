@@ -7,32 +7,11 @@
 import argparse
 from pathlib import Path
 
-from mido import Message, MetaMessage, MidiFile, MidiTrack, bpm2tempo
+from score import CHORDS, Score, groove, pitch
 
 HERE = Path(__file__).resolve().parent
-MIDI = HERE / "Afterglow.mid"
-OGG = HERE.parents[1] / "assets/music/MainMenuTheme.ogg"
-BPM = 80
-PPQ = 480
-# Channel, General MIDI preview program. The game mix uses the synths in render.py.
-PARTS = {"Glass": (0, 85), "Embers": (1, 28), "Halo": (2, 4),
-         "Pulse": (3, 33), "Kit": (9, 0)}
+MUSIC = HERE.parents[1] / "assets/music"
 
-# Each bar is a bass note and a four-part upper voicing, low to high.
-CHORDS = {
-    "Dm9":      "D2 F3 A3 C4 E4",
-    "Bbmaj9":   "Bb1 F3 A3 C4 D4",
-    "Gm9":      "G1 F3 A3 Bb3 D4",
-    "A7sus4":   "A1 E3 G3 A3 D4",
-    "A7b9":     "A1 G3 Bb3 C#4 E4",
-    "Fadd9":    "F2 F3 A3 C4 G4",
-    "C/E":      "E2 G3 C4 D4 E4",
-    "C9":       "C2 G3 Bb3 D4 E4",
-    "Dm/C":     "C2 F3 A3 D4 F4",
-    "G6":       "G1 G3 B3 D4 E4",
-    "Bb/D":     "D2 F3 Bb3 C4 F4",
-    "F/A":      "A1 F3 A3 C4 G4",
-}
 # Eighth notes. A dot holds the previous note and a dash leaves space.
 SCORE = [
     # Open with two bars of keys and bass before the lead answers.
@@ -72,16 +51,6 @@ SCORE = [
     ("A7sus4",  "A4 . . - - - - -"),
     ("A7b9",    "- - - - - - - -"),
 ]
-
-
-def pitch(name):
-    return 12 * (int(name[-1]) + 1) + "C.D.EF.G.A.B".index(name[0]) + {"b": -1, "#": 1}.get(name[1], 0)
-
-
-# Positions within a bar are sixteenths. Delay every second sixteenth
-# to 58% of its eighth, keeping the downbeats and the loop length exact.
-def groove(step):
-    return step / 4 + (step % 2) * .04
 
 
 def beat_pattern(note, bar, sparse):
@@ -139,14 +108,10 @@ def bass_line(note, bar, root, sparse):
 
 
 def compose():
-    parts = {name: [] for name in PARTS}
-
-    def note(part, beat, key, length, velocity):
-        start = round((4 * bar + beat) * PPQ)
-        end = start + round(length * PPQ)
-        parts[part].extend([(start, key, velocity), (end, key, 0)])
-
+    song = Score("Afterglow", 80, len(SCORE), ("Glass", "Embers", "Halo", "Pulse", "Kit"))
+    note = song.note
     for bar, (chord, line) in enumerate(SCORE):
+        song.bar = bar
         root, *upper = map(pitch, CHORDS[chord].split())
         sparse = bar in (0, 1, 16, 17, 18, 19, 30, 31)
         melody = line.split()
@@ -183,40 +148,26 @@ def compose():
                     note("Embers", groove(step) + .006 * i, upper[i] + 12, .12, vel)
         bass_line(note, bar, root, sparse)
         beat_pattern(note, bar, sparse)
-    return parts
-
-
-def write_midi():
-    score = MidiFile(type=1, ticks_per_beat=PPQ)
-    conductor = MidiTrack()
-    score.tracks.append(conductor)
-    conductor.append(MetaMessage("track_name", name="Afterglow"))
-    conductor.append(MetaMessage("set_tempo", tempo=bpm2tempo(BPM)))
-    conductor.append(MetaMessage("time_signature", numerator=4, denominator=4))
-    conductor.append(MetaMessage("key_signature", key="Dm"))
-    ticks = len(SCORE) * 4 * PPQ
-    conductor.append(MetaMessage("end_of_track", time=ticks))
-    for name, events in compose().items():
-        channel, program = PARTS[name]
-        track = MidiTrack()
-        score.tracks.append(track)
-        track.append(MetaMessage("track_name", name=name))
-        track.append(Message("program_change", channel=channel, program=program))
-        last = 0
-        for tick, key, vel in sorted(events):
-            track.append(Message("note_on" if vel else "note_off", channel=channel,
-                                 note=key, velocity=vel, time=tick - last))
-            last = tick
-        track.append(MetaMessage("end_of_track", time=ticks - last))
-    score.save(MIDI)
+    return song
 
 
 if __name__ == "__main__":
     from render import render
+
+    tracks = {"menu": ("MainMenu", compose)}
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--track", choices=[*tracks, "all"], default="menu")
     parser.add_argument("--from-midi", type=Path, help="Render an edited score without rewriting the MIDI")
-    parser.add_argument("--output", type=Path, default=OGG, help="Destination Ogg Vorbis file")
+    parser.add_argument("--output", type=Path, help="Destination Ogg Vorbis file")
     args = parser.parse_args()
-    if args.from_midi is None:
-        write_midi()
-    render(args.from_midi or MIDI, args.output)
+    if args.track == "all" and (args.from_midi or args.output):
+        parser.error("Choose one track with --from-midi or --output")
+    for name, (asset, arrange) in tracks.items():
+        if args.track not in (name, "all"):
+            continue
+        midi = args.from_midi
+        if midi is None:
+            song = arrange()
+            midi = HERE / (song.title.replace(" ", "") + ".mid")
+            song.write_midi(midi)
+        render(midi, args.output or MUSIC / (asset + "Theme.ogg"))

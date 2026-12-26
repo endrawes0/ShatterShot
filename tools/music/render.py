@@ -172,6 +172,6 @@ def render(midi: Path, output: Path):
     mix = np.tanh(kit + (mix + bass) * duck[:, None]) * .59
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(RATE),
                     "-ac", "2", "-i", "-", "-c:a", "libvorbis", "-q:a", "5", "-fflags", "+bitexact",
-                    "-metadata", "title=Afterglow", "-metadata", "album=ShatterShot", str(output)],
+                    "-metadata", f"title={score.tracks[0].name}", "-metadata", "album=ShatterShot", str(output)],
                    input=mix.astype("<f4").tobytes(), check=True)
     print(f"{output.name}: {score.length:.1f}s, {RATE} Hz stereo")
