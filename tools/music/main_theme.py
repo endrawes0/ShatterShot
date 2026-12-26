@@ -153,8 +153,9 @@ def compose():
 
 if __name__ == "__main__":
     from render import render
+    import combat
 
-    tracks = {"menu": ("MainMenu", compose)}
+    tracks = {"menu": ("MainMenu", compose, .59), "combat": ("Combat", combat.compose, .64)}
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--track", choices=[*tracks, "all"], default="menu")
     parser.add_argument("--from-midi", type=Path, help="Render an edited score without rewriting the MIDI")
@@ -162,7 +163,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.track == "all" and (args.from_midi or args.output):
         parser.error("Choose one track with --from-midi or --output")
-    for name, (asset, arrange) in tracks.items():
+    for name, (asset, arrange, gain) in tracks.items():
         if args.track not in (name, "all"):
             continue
         midi = args.from_midi
@@ -170,4 +171,4 @@ if __name__ == "__main__":
             song = arrange()
             midi = HERE / (song.title.replace(" ", "") + ".mid")
             song.write_midi(midi)
-        render(midi, args.output or MUSIC / (asset + "Theme.ogg"))
+        render(midi, args.output or MUSIC / (asset + "Theme.ogg"), gain)

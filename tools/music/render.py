@@ -1,4 +1,4 @@
-"""Stereo virtual instruments and a circular mix for the Afterglow MIDI score."""
+"""Stereo virtual instruments and circular mixing for ShatterShot."""
 from pathlib import Path
 import subprocess
 
@@ -8,6 +8,14 @@ from scipy import signal
 
 RATE = 48000
 TAU = 2 * np.pi
+
+# Seconds of release, stereo position and effects send for each instrument.
+VOICES = {
+    "Glass": (1.2, 0, 1), "Embers": (.35, .52, .52), "Halo": (1.2, .55, .28),
+    "Pulse": (.45, 0, 0), "Kit": (.75, 0, .09), "Brass": (.65, -.23, .42),
+    "Sub": (.8, 0, 0), "Mallets": (1.6, -.18, .72), "Felt": (2.5, .31, .55),
+    "Air": (4, .66, .61),
+}
 
 
 def envelope(t, duration, attack, release):
@@ -38,6 +46,10 @@ def drums(key, t, duration, rng):
         ring = sum(np.sin(TAU * hz * t) for hz in (5876, 7231, 8693))
         metal = band(noise, 5200, 11800) + .09 * ring
         return .19 * metal * np.exp(-(40 if key == 42 else 11) * t)
+    if key == 45:
+        return .33 * np.sin(TAU * (98 * t + 1.4 * (1 - np.exp(-36 * t)))) * np.exp(-10 * t)
+    if key == 70:
+        return .11 * band(noise, 3100, 9800) * envelope(t, .028, .014, .032)
     if key == 49:  # Reverse cymbal, with a soft tail on the downbeat.
         rise = np.exp(np.minimum(0, t - duration) * 3.8)
         return 0.07 * band(noise, 1800, 10800) * rise * np.exp(-np.maximum(0, t - duration) * 6)
@@ -45,11 +57,34 @@ def drums(key, t, duration, rng):
 
 
 def voice(name, key, duration, rng):
-    tail = {"Glass": 1.2, "Embers": .35, "Halo": 1.2, "Pulse": .45, "Kit": .75}[name]
+    tail = VOICES[name][0]
     t = np.arange(round((duration + tail) * RATE)) / RATE
     if name == "Kit":
         return drums(key, t, duration, rng)
     phase = TAU * 440 * 2 ** ((key - 69) / 12) * t
+    if name == "Brass":
+        # Two detuned reeds with a short attack pitched up into the note.
+        p = phase * (1 - .045 * np.exp(-24 * t))
+        reeds = np.sin(p * .996) + np.sin(p * 1.004)
+        edge = (.62 * np.sin(2 * p) + .4 * np.sin(3 * p)) * np.exp(-3 * t)
+        return .145 * np.tanh(reeds + edge) * envelope(t, duration, .012, .067)
+    if name == "Sub":
+        # A descending 808 transient, with enough overtones for small speakers.
+        p = phase + 1.55 * (1 - np.exp(-34 * t))
+        body = np.sin(p) + .29 * np.sin(2 * p) + .19 * np.sin(3 * p)
+        return .35 * np.tanh(1.45 * body) * np.exp(-.48 * t) * envelope(t, duration, .005, .07)
+    if name == "Mallets":
+        ring = np.sin(phase) + .34 * np.sin(4.006 * phase) * np.exp(-9 * t)
+        tremolo = .9 + .1 * np.cos(TAU * 5.2 * t)
+        return .25 * ring * tremolo * np.exp(-2.6 * t) * envelope(t, duration, .003, .17)
+    if name == "Felt":
+        strings = np.sin(phase) + .53 * np.sin(phase * 1.002)
+        hammer = (.44 * np.sin(phase * 2.001) + .21 * np.sin(phase * 3.006)) * np.exp(-3.2 * t)
+        return .144 * (strings + hammer) * np.exp(-1.4 * t) * envelope(t, duration, .008, .29)
+    if name == "Air":
+        drift = .39 * np.sin(2.2 * t + rng.uniform(0, TAU))
+        cloud = np.sin(phase * .996 + drift) + np.sin(phase * 1.004 - drift)
+        return .085 * (cloud + .29 * np.sin(2 * phase)) * envelope(t, duration, .41, .57)
     if name == "Glass":
         # Scoop up to the melody, then bring in a little vibrato.
         p = phase * (1 - .032 * np.exp(-26 * t))
@@ -134,7 +169,7 @@ def tape(stereo):
     return np.tanh(shifted * 2) * .54
 
 
-def render(midi: Path, output: Path):
+def render(midi: Path, output: Path, gain=.59):
     score = MidiFile(midi)
     tempo = next(m.tempo for m in score.tracks[0] if m.type == "set_tempo")
     beat = tempo / 1_000_000
@@ -148,13 +183,17 @@ def render(midi: Path, output: Path):
     release = 1 - .36 * (1 - np.exp(-450 * t)) * np.exp(-15 * t)
     for track in score.tracks[1:]:
         part = np.zeros_like(mix)
+        _, position, send_level = VOICES[track.name]
         for start, key, duration, velocity in notes(track, score.ticks_per_beat, tempo):
             sound = voice(track.name, key, duration, rng)
             if track.name == "Kit" and key == 36:
                 index = (round(start * RATE) + np.arange(len(release))) % len(mix)
                 duck[index] = np.minimum(duck[index], release)
-            pan = {"Glass": 0, "Embers": .52, "Halo": .55 if key >= 60 else -.55,
-                   "Pulse": 0, "Kit": -.26 if key in (42, 46) else 0}[track.name]
+            pan = position
+            if track.name in ("Halo", "Felt", "Air") and key < 60:
+                pan = -position
+            if track.name == "Kit" and key in (42, 46, 70):
+                pan = -.26
             mix_note(part, sound * (velocity / 100) ** 1.35, start, pan)
         if track.name == "Halo":
             # Electric piano tremolo moves between speakers once per beat.
@@ -163,13 +202,13 @@ def render(midi: Path, output: Path):
             part[:, 1] *= 1 - tremolo
         if track.name == "Kit":
             kit += part
-        elif track.name == "Pulse":
+        elif track.name in ("Pulse", "Sub"):
             bass += part
         else:
             mix += part
-        send += part * {"Glass": 1, "Embers": .52, "Halo": .28, "Pulse": 0, "Kit": .09}[track.name]
+        send += part * send_level
     mix = tape(mix + space(send, beat, rng))
-    mix = np.tanh(kit + (mix + bass) * duck[:, None]) * .59
+    mix = np.tanh(kit + (mix + bass) * duck[:, None]) * gain
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(RATE),
                     "-ac", "2", "-i", "-", "-c:a", "libvorbis", "-q:a", "5", "-fflags", "+bitexact",
                     "-metadata", f"title={score.tracks[0].name}", "-metadata", "album=ShatterShot", str(output)],

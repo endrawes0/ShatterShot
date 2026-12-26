@@ -4,7 +4,8 @@ from mido import Message, MetaMessage, MidiFile, MidiTrack, bpm2tempo
 PPQ = 480
 # Channel, General MIDI preview program. The game uses the synths in render.py.
 PARTS = {"Glass": (0, 85), "Embers": (1, 28), "Halo": (2, 4),
-         "Pulse": (3, 33), "Kit": (9, 0)}
+         "Pulse": (3, 33), "Brass": (4, 62), "Sub": (5, 38), "Mallets": (6, 11),
+         "Felt": (7, 0), "Air": (8, 89), "Kit": (9, 0)}
 
 # Each bar is a bass note and a four-part upper voicing, low to high.
 CHORDS = {
@@ -20,6 +21,12 @@ CHORDS = {
     "G6":       "G1 G3 B3 D4 E4",
     "Bb/D":     "D2 F3 Bb3 C4 F4",
     "F/A":      "A1 F3 A3 C4 G4",
+    "Fmaj9":    "F2 E3 A3 C4 G4",
+    "Am7":      "A1 G3 A3 C4 E4",
+    "D7b9":     "D2 F#3 A3 C4 Eb4",
+    "Ebmaj7":   "Eb2 G3 Bb3 D4 G4",
+    "G13":      "G1 F3 B3 D4 E4",
+    "Cmaj9":    "C2 E3 G3 B3 D4",
 }
 
 
