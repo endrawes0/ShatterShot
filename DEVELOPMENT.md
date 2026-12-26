@@ -7,6 +7,7 @@
 - Import `project.godot` in the Godot editor and press Play.
 - On Linux or macOS use `./start.sh`. Pass `--windowed` for a window or `--release --windowed` to launch the last Linux build. See [export instructions](EXPORTING.md).
 - Use `./start.sh --print-binary` to check the selected editor. Set `GODOT_BIN` to override detection.
+- If audio slows down or cuts out on WSLg, use `./start.sh --windows --windowed` to run the [Windows export](EXPORTING.md) with native Windows audio. Windows has its own saves and settings. Your Linux run stays on Linux.
 - On WSLg, the launcher and windowed MCP player prefer the local XWayland socket and Mesa D3D12 when available. This bypasses the native Wayland startup hang and ignores legacy indirect GL settings for the game process. Try `LIBGL_ALWAYS_SOFTWARE=1 ./start.sh --release --windowed` for software rendering. An explicit `--display-driver` bypasses automatic display selection.
 
 ## Soundtrack

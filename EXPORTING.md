@@ -18,6 +18,7 @@ mkdir -p builds/{windows,linux,mac}
 Notes:
 - `builds/` is ignored by git.
 - The macOS bundle identifier comes from `export_presets.cfg`.
+- In WSL, run `chmod u+x builds/windows/ShatterShot.exe` if needed, then `./start.sh --windows --windowed` to launch the Windows export.
 
 Run `./start.sh --release --windowed` to play the last Linux export. Re-export after editing source files. Run `tests/run.sh` to validate the remapped scenes and Act 3 encounter data in each desktop pack without installing templates.
 

@@ -2,7 +2,20 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-if [[ "${1:-}" == --release ]]; then
+windows=false
+if [[ "${1:-}" == --windows ]]; then
+  shift
+  windows=true
+  binary="$root/builds/windows/ShatterShot.exe"
+  if [[ ! -f "$binary" || ! -f "$root/builds/windows/ShatterShot.pck" ]]; then
+    echo "Build the Windows release first. See EXPORTING.md." >&2
+    exit 1
+  fi
+  if [[ ! -x "$binary" ]]; then
+    echo "Enable execution in WSL with chmod u+x \"$binary\"" >&2
+    exit 1
+  fi
+elif [[ "${1:-}" == --release ]]; then
   shift
   binary="$root/builds/linux/ShatterShot.x86_64"
   if [[ ! -x "$binary" || ! -f "$root/builds/linux/ShatterShot.pck" ]]; then
@@ -41,4 +54,11 @@ for arg in "$@"; do
     --windowed|--fullscreen|--resolution|-w|-f) export SHATTERSHOT_WINDOW_OVERRIDE=1 ;;
   esac
 done
+if [[ "$windows" == true ]]; then
+  # Forward explicit window flags to App.gd across WSL interop.
+  if [[ -n "${SHATTERSHOT_WINDOW_OVERRIDE:-}" ]]; then
+    export WSLENV="${WSLENV:+$WSLENV:}SHATTERSHOT_WINDOW_OVERRIDE/w"
+  fi
+  exec "$binary" "$@"
+fi
 exec "$root/tools/launch-godot.sh" "$binary" --path "$root" "$@"
