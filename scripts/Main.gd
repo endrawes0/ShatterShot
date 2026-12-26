@@ -1039,17 +1039,14 @@ func _begin_encounter(is_elite: bool, is_boss: bool) -> void:
 			active_act_config = ACT_CONFIG_SCRIPT.new()
 		act_ball_speed_multiplier = float(active_act_config.ball_speed_multiplier) if active_act_config != null else 1.0
 		act_threat_multiplier = float(active_act_config.block_threat_multiplier) if active_act_config != null else 1.0
-		info_label.text = "Practice: Boss fight." if is_boss else "Practice: Plan your volley, then launch."
 	elif act_manager != null:
 		active_act_config = act_manager.get_active_act_config()
 		act_ball_speed_multiplier = act_manager.get_ball_speed_multiplier()
 		act_threat_multiplier = act_manager.get_block_threat_multiplier()
-		info_label.text = act_manager.get_intro_text(is_elite, is_boss)
 	else:
 		active_act_config = ACT_CONFIG_SCRIPT.new()
 		act_ball_speed_multiplier = 1.0
 		act_threat_multiplier = 1.0
-		info_label.text = "Boss fight. Plan carefully." if is_boss else "Plan your volley, then launch."
 	if run.difficulty == 1:
 		act_ball_speed_multiplier *= balance_data.expert_speed
 		act_threat_multiplier *= balance_data.expert_threat
@@ -1067,8 +1064,9 @@ func _begin_encounter(is_elite: bool, is_boss: bool) -> void:
 		config.pattern_id = _practice_layout_id
 	current_pattern = config.pattern_id
 	encounter_speed_boost = config.speed_boost
+	info_label.text = "Practice" if practice_mode else ""
 	if encounter_speed_boost and not is_boss:
-		info_label.text = "Volley Mod: Speed Boost."
+		info_label.text = "Practice   ·   Speed Boost" if practice_mode else "Speed Boost"
 	encounter_manager.start_encounter(config, Callable(self, "_on_brick_destroyed"), Callable(self, "_on_brick_damaged"))
 	_start_turn()
 

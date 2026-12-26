@@ -16,7 +16,7 @@ const PAIRS: Array[Color] = [Color("79fbff"), Color("ff90ce"), Color("fff588")]
 signal reinforcement_requested(cell: Vector2i)
 
 var title: String
-var detail: String
+var boss_status: String
 var phase: int = 1
 var _pattern: String
 var _bricks: Array[Node]
@@ -48,12 +48,11 @@ func setup(config: EncounterConfig, bricks: Array[Node], pitch: Vector2, margin:
 				_set_rails()
 			"boss_act2":
 				title = "THE LEVIATHAN"
-				detail = "Clear left guards to expose the core. Locked hits heal them."
 				_enable_drift()
 			"boss_act3":
 				title = "THE CROWN"
 				_guards = _guard_count()
-				detail = "I   ·   Break half the guards to ignite the rest. Locked hits heal guards."
+				boss_status = "Phase I"
 	elif config.encounter_kind == "elite":
 		match config.pattern_id:
 			"elite_split_fortress":
@@ -61,7 +60,6 @@ func setup(config: EncounterConfig, bricks: Array[Node], pitch: Vector2, margin:
 				_link_wings()
 			"elite_pinwheel":
 				title = "ELITE   /   CROSSWIND"
-				detail = "Rows slide in opposite directions. Aim ahead of the drift."
 				_enable_drift()
 			"elite_ring_pylons":
 				title = "ELITE   /   RESERVES"
@@ -69,7 +67,6 @@ func setup(config: EncounterConfig, bricks: Array[Node], pitch: Vector2, margin:
 				_reserve_cell = Vector2i(1, 1)
 				_relay = bricks[bricks.size() - 1] as Block
 				_relay.set_special(Block.Special.REINFORCEMENT)
-				detail = "Break the green + before a drop or it calls a 2 HP guard."
 			_:
 				title = "ELITE   /   FUSE"
 				_place_fuses()
@@ -84,8 +81,6 @@ func setup(config: EncounterConfig, bricks: Array[Node], pitch: Vector2, margin:
 func set_in_flight(active: bool) -> void:
 	if active and _intro:
 		_intro = false
-		if _pattern == "boss_act1":
-			_set_rails()
 		queue_redraw()
 	set_physics_process(active and not _bricks.is_empty() and ((_pattern == "boss_act1" and _bricks.size() > 1) or not _drift.is_empty()))
 
@@ -146,17 +141,15 @@ func _update_wings() -> void:
 	for brick: Block in _bricks:
 		var shield: bool = left and right and (brick.core_cluster_id == 1) == _forward
 		brick.set_rail("bottom" if shield else "")
+	boss_status = "Exposed"
 	if left and right:
-		var hint: String = "Clear the left guards. Locked hits heal them." if not _left_core_exposed() else "Core exposed."
-		detail = "Open below on the %s. %s" % ["left" if _forward else "right", hint]
-	else:
-		detail = "Last wing open. Clear the remaining bricks."
+		boss_status = "Left open" if _forward else "Right open"
 	queue_redraw()
 
 func _set_rails() -> void:
 	if _bricks.size() == 1:
 		_bricks[0].set_rail("")
-		detail = "Last brick exposed."
+		boss_status = "EXPOSED"
 		set_physics_process(false)
 		queue_redraw()
 		return
@@ -164,21 +157,17 @@ func _set_rails() -> void:
 	for brick: Block in _bricks:
 		brick.set_rail(side)
 	var next: String = RAILS[(_rail_index + 1) % RAILS.size()]
-	detail = "%s   →   %s" % [
+	boss_status = "%s   →   %s" % [
 		"EXPOSED" if side.is_empty() else "Shield " + side,
 		"EXPOSED" if next.is_empty() else "Shield " + next
 	]
-	if _intro:
-		detail = "Shields rotate every 2.5 s, then fall for one beat. " + detail
 	queue_redraw()
 
 func _place_fuses() -> void:
-	detail = "Orange sparks explode for 2 damage to neighboring bricks."
 	for i: int in range(1, _bricks.size(), 5):
 		_bricks[i].set_special(Block.Special.EXPLOSIVE)
 
 func _link_wings() -> void:
-	detail = "Matching rings share hits. Each hit deals 1 extra damage to its twin."
 	var count: int = mini(PAIRS.size(), _bricks.size() / 2)
 	for i: int in count:
 		var index: int = floori(float(i) * _bricks.size() / (2 * count))
@@ -204,8 +193,6 @@ func on_removed(brick: Block) -> void:
 	_blast_grid.erase(brick.position)
 	if brick == _relay:
 		_relay = null
-		detail = "Signal broken. No reinforcements."
-		queue_redraw()
 	if brick.link != null:
 		var twin: Block = brick.link as Block
 		brick.link = null
@@ -237,12 +224,6 @@ func on_removed(brick: Block) -> void:
 	elif _pattern == "boss_act2":
 		_update_wings()
 
-func _left_core_exposed() -> bool:
-	for brick: Block in _bricks:
-		if brick.is_armor_core:
-			return not brick.core_locked
-	return false
-
 func _guard_count() -> int:
 	var count: int = 0
 	for brick: Block in _bricks:
@@ -254,21 +235,18 @@ func _advance_crown() -> void:
 	var remaining: int = maxi(0, _bricks.size() - 2) # Two locked cores outlast all guards.
 	if phase == 1 and remaining * 2 <= _guards:
 		phase = 2
-		detail = "II   ·   Guards now explode for 2 damage. Break all to link the cores."
+		boss_status = "Phase II"
 		for brick: Block in _bricks:
 			if not brick.is_armor_core:
 				brick.set_special(Block.Special.EXPLOSIVE)
 		queue_redraw()
 	if phase == 2 and remaining == 0:
 		phase = 3
-		detail = "III   ·   Cores exposed. Strikes echo for 1 damage to the twin."
+		boss_status = "Phase III"
 		for brick: Block in _bricks:
 			brick.set_rail("")
 		if _bricks.size() == 2:
 			_link(_bricks[0], _bricks[1], PAIRS[0])
-		queue_redraw()
-	elif phase == 3 and _bricks.size() == 1:
-		detail = "III   ·   Last core exposed."
 		queue_redraw()
 
 func pending_guard_hp() -> int:
@@ -280,8 +258,6 @@ func on_drop() -> void:
 	_relay.set_special(Block.Special.NONE)
 	_relay = null
 	reinforcement_requested.emit(_reserve_cell)
-	detail = "Guard deployed. No further reinforcements."
-	queue_redraw()
 
 func on_descent(margin: float) -> void:
 	_blast_grid.clear()
@@ -296,9 +272,13 @@ func _draw() -> void:
 	var accent: Color = Color("e5afff") if icon != null else Color("ffcf81")
 	var font: Font = ThemeDB.fallback_font
 	var heading: int = 22 if large else 14
-	var text_width: float = font.get_string_size(detail, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+	var text_width: float = font.get_string_size(boss_status, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 	var title_width: float = font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, heading).x
-	var width: float = maxf(text_width, title_width) + 106 if large else text_width + title_width + 52
+	var width: float = title_width + 28
+	if large:
+		width = maxf(text_width, title_width) + 86
+	elif not boss_status.is_empty():
+		width += 20 + text_width
 	var box: Rect2 = Rect2(_banner_center - Vector2(width / 2, 34 if large else 13), Vector2(width, 68 if large else 26))
 	draw_rect(box, Color("071724db"))
 	draw_line(box.position, box.position + Vector2(0, box.size.y), accent, 3)
@@ -307,8 +287,9 @@ func _draw() -> void:
 		draw_texture_rect(icon, Rect2(box.position + Vector2(12, 10), Vector2(48, 48)), false)
 		origin += Vector2(58, 12)
 	draw_string(font, origin, title, HORIZONTAL_ALIGNMENT_LEFT, -1, heading, accent)
-	var offset: Vector2 = Vector2(0, 22) if large else Vector2(title_width + 20, 0)
-	draw_string(font, origin + offset, detail, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("dbf4ff"))
-	if _pattern == "boss_act1":
+	if not boss_status.is_empty():
+		var offset: Vector2 = Vector2(0, 22) if large else Vector2(title_width + 20, 0)
+		draw_string(font, origin + offset, boss_status, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("dbf4ff"))
+	if _pattern == "boss_act1" and _bricks.size() > 1:
 		var start: Vector2 = Vector2(box.position.x, box.end.y)
 		draw_line(start, start + Vector2(width * (1.0 - _clock / STEP_SECONDS), 0), accent, 2)

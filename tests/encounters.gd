@@ -25,7 +25,9 @@ func _practice(kind: String, act: int, pattern: String) -> void:
 	manager = game.encounter_manager
 	board = manager.board
 	_check(game.playfield.act == act, "Practice loads act scenery")
-	_check(not board.title.is_empty() and not board.detail.is_empty(), "Encounter has a telegraph")
+	_check(not board.title.is_empty(), "Encounter has a name")
+	_check(board.boss_status.is_empty() == (kind != "boss"), "Only bosses add a status to the title")
+	_check(game.info_label.text in ["Practice", "Practice   ·   Speed Boost"], "Practice HUD has no tutorial text")
 	_check(not board.is_physics_processing(), "Planning freezes board motion")
 
 func _check_threat() -> void:
@@ -62,7 +64,7 @@ func _warden() -> void:
 		board._physics_process(board.STEP_SECONDS)
 		_check(first.is_shielded(side), "Rail rotates clockwise")
 	board._physics_process(board.STEP_SECONDS)
-	_check(first.shielded_sides.is_empty() and board.detail.begins_with("EXPOSED"), "Exposure window")
+	_check(first.shielded_sides.is_empty() and board.boss_status.begins_with("EXPOSED"), "Exposure window")
 	board._physics_process(board.STEP_SECONDS)
 	_check(first.is_shielded(Vector2.LEFT), "Cycle resumes")
 	game.combat.reserve = 1
@@ -88,6 +90,7 @@ func _leviathan() -> void:
 	_check(guard.special == guard.Special.MOVING_LEFT, "Arrow flips on reversal")
 	_check(is_equal_approx(guard.position.y, start.y + 32), "Movement preserves boss descent")
 	_check(not opposite.is_shielded(Vector2.DOWN) and guard.is_shielded(Vector2.DOWN), "Exposed wing alternates with drift")
+	_check(board.boss_status == "Right open", "Wing status tracks shield changes")
 	guard.regen_on_drop = true
 	for i: int in 4:
 		guard.on_ball_drop()
@@ -115,6 +118,7 @@ func _crown() -> void:
 	for guard: Node in guards.duplicate():
 		guard.apply_damage(999)
 	_check(board.phase == 3 and not cores[0].core_locked and cores[0].link == cores[1], "Twin cores unlock together")
+	_check(board.boss_status == "Phase III", "Crown status tracks phase changes")
 	var before: int = manager.calculate_threat()
 	cores[0].apply_damage(1)
 	_check(manager.calculate_threat() == before - 2, "Core echoes exactly once")

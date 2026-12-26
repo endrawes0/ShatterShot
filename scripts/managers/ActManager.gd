@@ -40,16 +40,6 @@ func get_active_act_config() -> Resource:
 		return act_config_script.new() if act_config_script != null else null
 	return act_config
 
-func get_intro_text(is_elite: bool, is_boss: bool) -> String:
-	var act_config := get_active_act_config()
-	if act_config == null:
-		return "Boss fight. Plan carefully." if is_boss else "Plan your volley, then launch."
-	if is_boss:
-		return act_config.boss_intro
-	if is_elite:
-		return act_config.elite_intro
-	return act_config.combat_intro
-
 func get_ball_speed_multiplier() -> float:
 	var act_config := get_active_act_config()
 	return act_config.ball_speed_multiplier if act_config != null else 1.0
