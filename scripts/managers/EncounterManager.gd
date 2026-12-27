@@ -6,6 +6,10 @@ const VARIANT_POLICY_SCRIPT := preload("res://scripts/data/VariantPolicy.gd")
 
 signal encounter_started(config: EncounterConfig)
 
+var board: EncounterBoard
+var _resolving_deaths: int = 0
+var _threat: int = 0
+var _shards: BrickShards
 var bricks_root: Node2D
 var brick_scene: PackedScene
 var brick_size: Vector2
@@ -20,6 +24,7 @@ var config_library: Array[EncounterConfig] = []
 var normal_variant_policy: VariantPolicy
 var elite_variant_policy: VariantPolicy
 var boss_variant_policy: VariantPolicy
+var bonus_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 func set_rng(rng_instance: RandomNumberGenerator) -> void:
@@ -28,6 +33,7 @@ func set_rng(rng_instance: RandomNumberGenerator) -> void:
 	else:
 		rng = RandomNumberGenerator.new()
 		rng.randomize()
+	bonus_rng.seed = rng.seed ^ 0x426F6E7573
 
 func _init() -> void:
 	normal_variant_policy = VariantPolicy.new()
@@ -42,19 +48,15 @@ func _init() -> void:
 
 func load_configs_from_dir(path: String) -> void:
 	config_library.clear()
-	var dir := DirAccess.open(path)
-	if dir == null:
-		return
-	dir.list_dir_begin()
-	var file_name := dir.get_next()
-	while file_name != "":
-		if not dir.current_is_dir() and file_name.ends_with(".tres"):
+	# ResourceLoader exposes the original names of remapped files in PCKs.
+	var files: PackedStringArray = ResourceLoader.list_directory(path)
+	files.sort()
+	for file_name: String in files:
+		if file_name.ends_with(".tres"):
 			var resource_path := path.path_join(file_name)
 			var resource := ResourceLoader.load(resource_path)
 			if resource is EncounterConfig:
 				config_library.append(resource)
-		file_name = dir.get_next()
-	dir.list_dir_end()
 
 func setup(root: Node2D, scene: PackedScene, size: Vector2, gap: Vector2, margin: float, palette: Array[Color]) -> void:
 	bricks_root = root
@@ -76,33 +78,48 @@ func build_config_from_floor(floor_index: int, is_elite: bool, is_boss: bool) ->
 	return _materialize_config(base_config, floor_index, is_elite, is_boss)
 
 func start_encounter(config: EncounterConfig, on_brick_destroyed: Callable, on_brick_damaged: Callable) -> void:
-	_clear_bricks()
+	clear_bricks()
+	_shards = BrickShards.new()
 	_build_bricks(config, on_brick_destroyed, on_brick_damaged)
+	board = EncounterBoard.new()
+	bricks_root.add_child(board)
+	board.setup(config, bricks, brick_size + brick_gap, top_margin)
+	board.reinforcement_requested.connect(_add_guard.bind(config, on_brick_destroyed, on_brick_damaged))
+	bricks_root.add_child(_shards)
 	encounter_started.emit(config)
 
+func _add_guard(cell: Vector2i, config: EncounterConfig, destroyed: Callable, damaged: Callable) -> void:
+	_spawn_brick(cell.x, cell.y, config.rows, config.cols, EncounterBoard.REINFORCEMENT_HP, Color("84ffcb"), {}, destroyed, damaged)
+
+func set_in_flight(active: bool) -> void:
+	if board != null:
+		board.set_in_flight(active)
+
 func get_bricks() -> Array[Node]:
-	var valid: Array[Node] = []
-	for brick in bricks:
-		if is_instance_valid(brick):
-			valid.append(brick)
-	bricks = valid
 	return bricks.duplicate()
 
 func calculate_threat(multiplier: float = 1.0) -> int:
-	if bricks.is_empty():
-		return 0
-	var total: int = 0
-	for brick in get_bricks():
-		total += brick.get_threat()
-	return int(round(float(total) * max(0.0, multiplier)))
+	return roundi(float(_threat) * maxf(0.0, multiplier))
+
+func threat_after_drop(multiplier: float) -> int:
+	var total: int = _threat + (board.pending_guard_hp() if board != null else 0)
+	for brick: Node in bricks:
+		if brick.regen_on_drop and brick.hp > 0:
+			total += brick.regen_amount
+	return roundi(float(total) * maxf(0.0, multiplier))
+
+func _on_threat_changed(delta: int) -> void:
+	_threat += delta
 
 func check_victory() -> bool:
-	return calculate_threat() <= 0
+	# Let the outermost destruction callback finish curse resolution before rewards.
+	return bricks.is_empty() and _resolving_deaths == 0
 
 func regen_bricks_on_drop() -> void:
-	for brick in get_bricks():
-		if brick.has_method("on_ball_drop"):
-			brick.on_ball_drop()
+	for brick: Node in bricks:
+		brick.on_ball_drop()
+	if board != null:
+		board.on_drop()
 
 func _build_bricks(config: EncounterConfig, on_brick_destroyed: Callable, on_brick_damaged: Callable) -> void:
 	if bricks_root == null:
@@ -153,6 +170,8 @@ func _spawn_brick(row: int, col: int, _rows: int, cols: int, hp_value: int, colo
 	var y: float = start_y + row * (brick_size.y + brick_gap.y) + brick_size.y * 0.5
 	if brick is Node2D:
 		brick.position = Vector2(x, y)
+	brick.shards = _shards
+	brick.bonus_rng = bonus_rng
 	brick.add_to_group("bricks")
 	bricks_root.add_child(brick)
 	_register_brick(brick)
@@ -170,9 +189,15 @@ func _row_color(row: int) -> Color:
 		return Color(1, 1, 1)
 	return row_palette[row % row_palette.size()]
 
-func _clear_bricks() -> void:
+func clear_bricks() -> void:
 	if bricks_root == null:
 		return
+	for brick: Node in bricks:
+		brick.threat_changed.disconnect(_on_threat_changed)
+	if board != null:
+		board.set_in_flight(false)
+		board = null
+	_threat = 0
 	bricks.clear()
 	core_clusters.clear()
 	for child in bricks_root.get_children():
@@ -180,17 +205,20 @@ func _clear_bricks() -> void:
 
 func _register_brick(brick: Node) -> void:
 	bricks.append(brick)
-	if brick.has_signal("destroyed"):
-		brick.destroyed.connect(_on_brick_removed)
-	if brick.has_signal("core_blocked_hit"):
-		brick.core_blocked_hit.connect(_on_core_blocked_hit)
+	_threat += brick.hp
+	brick.threat_changed.connect(_on_threat_changed)
+	brick.destroyed.connect(_on_brick_removed)
+	brick.core_blocked_hit.connect(_on_core_blocked_hit)
 
 func _on_brick_removed(brick: Node) -> void:
 	bricks.erase(brick)
-	if brick != null and brick.has_method("get"):
-		var cluster_id: int = int(brick.get("core_cluster_id"))
-		if cluster_id >= 0:
-			_unregister_cluster_brick(brick, cluster_id)
+	brick.threat_changed.disconnect(_on_threat_changed)
+	if brick.core_cluster_id >= 0:
+		_unregister_cluster_brick(brick, brick.core_cluster_id)
+	if board != null:
+		_resolving_deaths += 1
+		board.on_removed(brick)
+		_resolving_deaths -= 1
 
 func _pick_pattern(floor_index: int, is_elite: bool, is_boss: bool) -> String:
 	if is_boss:
@@ -385,8 +413,14 @@ func _on_core_blocked_hit(brick: Node) -> void:
 		if is_instance_valid(core) and core.has_method("restore_to_max"):
 			core.restore_to_max()
 
-func drop_bricks_one_row() -> void:
-	var drop: Vector2 = Vector2(0.0, brick_size.y + brick_gap.y)
-	for brick in get_bricks():
-		if brick is Node2D:
-			brick.position += drop
+func drop_bricks_one_row(bottom_limit: float) -> bool:
+	var distance: float = brick_size.y + brick_gap.y
+	var formation: Array[Node] = get_bricks()
+	for brick: Node in formation:
+		if brick.position.y + brick_size.y * 0.5 + distance >= bottom_limit:
+			return false
+	for brick: Node in formation:
+		brick.position.y += distance
+	if board != null and not formation.is_empty():
+		board.on_descent(top_margin)
+	return not formation.is_empty()

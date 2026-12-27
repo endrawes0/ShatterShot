@@ -4,19 +4,12 @@ const MENU_SCENE: PackedScene = preload("res://scenes/MainMenu.tscn")
 const RUN_SCENE: PackedScene = preload("res://scenes/Main.tscn")
 const HELP_SCENE: PackedScene = preload("res://scenes/Help.tscn")
 const SETTINGS_SCENE: PackedScene = preload("res://scenes/Settings.tscn")
-const SETTINGS_PATH: String = "user://settings.cfg"
 const FALLBACK_BASE_RESOLUTION: Vector2i = Vector2i(800, 600)
 const UI_SCALE: float = 0.75
-const UI_PARTICLE_SCENE: PackedScene = preload("res://scenes/HitParticle.tscn")
-const UI_PARTICLE_IGNORE_GROUP: String = "ui_particles_ignore"
-const UI_PARTICLE_COUNT: int = 8
-const UI_PARTICLE_SPEED_X: Vector2 = Vector2(-120.0, 120.0)
-const UI_PARTICLE_SPEED_Y: Vector2 = Vector2(-220.0, -80.0)
-const NEUTRAL_BUTTON_NORMAL: Color = Color(0.14, 0.14, 0.16)
-const NEUTRAL_BUTTON_HOVER: Color = Color(0.18, 0.18, 0.22)
-const NEUTRAL_BUTTON_PRESSED: Color = Color(0.12, 0.12, 0.14)
+const UI_PARTICLE_IGNORE_GROUP: String = ButtonFeedback.UI_PARTICLE_IGNORE_GROUP
 const UnlockManagerScript = preload("res://scripts/managers/UnlockManager.gd")
 
+var run_archive: RunArchive = RunArchive.new()
 var menu_instance: Node = null
 var run_instance: Node = null
 var help_instance: Node = null
@@ -24,22 +17,25 @@ var settings_instance: Node = null
 var _layout_resolution_cache: Vector2i = Vector2i.ZERO
 var _layout_size_cache: Vector2 = Vector2.ZERO
 var _global_theme: Theme = null
-var _ui_particles_layer: CanvasLayer = null
-var _ui_particles_root: Node2D = null
-var _ui_particle_rng: RandomNumberGenerator = RandomNumberGenerator.new()
-var _menu_music_restart_after_run: bool = false
-var _rest_music_active_until_planning: bool = false
-var _settings_window_mode: int = DisplayServer.WINDOW_MODE_FULLSCREEN
-var _settings_resolution: Vector2i = Vector2i.ZERO
-var _settings_vfx_enabled: bool = true
-var _settings_vfx_intensity: float = 1.0
-var _settings_ball_speed_multiplier: float = 1.0
-var _settings_paddle_speed_multiplier: float = 1.0
+var _feedback: ButtonFeedback = ButtonFeedback.new()
+var _settings: GameSettings
 var _test_lab_unlocked: bool = false
-var unlock_manager: Node = null
+var _quitting: bool = false
+var _native_tooltip: PopupPanel
+var _pointer: Vector2
+var unlock_manager: UnlockManager = null
 
 func _ready() -> void:
-	_ui_particle_rng.randomize()
+	# Godot 4.5 Linux exports disconnect embedded Popup handlers twice.
+	# https://github.com/godotengine/godot/issues/89657
+	set_process_input(false)
+	if OS.has_feature("linux") and OS.has_feature("template"):
+		if DisplayServer.get_name() == "headless":
+			get_tree().root.gui_embed_subwindows = false
+		elif DisplayServer.has_feature(DisplayServer.FEATURE_SUBWINDOWS):
+			set_process_input(true)
+			get_tree().node_added.connect(_configure_popup)
+	add_child(_feedback)
 	_ensure_spacebar_not_ui_select()
 	_ensure_paddle_keyboard_inputs()
 	_apply_global_theme()
@@ -47,10 +43,72 @@ func _ready() -> void:
 	_ensure_unlock_manager()
 	_refresh_layout_cache()
 	_connect_window_signals()
-	start_menu_music()
-	var current: Node = get_tree().current_scene
-	if current and current.scene_file_path == "res://scenes/MainMenu.tscn":
-		menu_instance = current
+	get_tree().auto_accept_quit = false
+	get_tree().root.close_requested.connect(request_quit)
+
+func _configure_popup(node: Node) -> void:
+	# Include automatic tooltips and OptionButton menus, keeping their
+	# ConfirmationDialog owners embedded in the game.
+	if node is Popup and not node.visible:
+		node.force_native = true
+		if node is PopupPanel and node.theme_type_variation == &"TooltipPanel":
+			node.visibility_changed.connect(_show_tooltip.bind(node))
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		_pointer = event.position
+		if is_instance_valid(_native_tooltip) and _native_tooltip.visible:
+			_place_tooltip(_native_tooltip)
+
+func _show_tooltip(panel: PopupPanel) -> void:
+	if panel.visible:
+		_native_tooltip = panel
+		_place_tooltip(panel)
+	elif panel == _native_tooltip:
+		_native_tooltip = null
+
+func _place_tooltip(panel: PopupPanel) -> void:
+	# Embedded owners report canvas units. A native tooltip needs absolute
+	# desktop pixels, including the game's current stretch and window origin.
+	var window: Window = get_tree().root
+	var mouse: Vector2i = window.position + Vector2i((window.get_screen_transform() * _pointer).round())
+	if panel.get_parent().get_viewport() != window:
+		# Embedded dialogs receive pointer events in their own viewport.
+		mouse = DisplayServer.mouse_get_position()
+	var bounds: Rect2i = Rect2i(window.position, window.size)
+	var screen: int = DisplayServer.get_screen_from_rect(Rect2i(mouse, Vector2i.ONE))
+	if screen >= 0:
+		bounds = bounds.intersection(DisplayServer.screen_get_usable_rect(screen))
+	panel.position = _tooltip_position(mouse, panel.size, bounds)
+
+func _tooltip_position(mouse: Vector2i, extent: Vector2i, bounds: Rect2i) -> Vector2i:
+	const GAP: int = 12
+	var pos: Vector2i = mouse + Vector2i(GAP, GAP)
+	if pos.x + extent.x > bounds.end.x:
+		pos.x = mouse.x - extent.x - GAP
+	if pos.y + extent.y > bounds.end.y:
+		pos.y = mouse.y - extent.y - GAP
+	return pos.min(bounds.end - extent).max(bounds.position)
+
+func request_quit() -> void:
+	if _quitting:
+		return
+	_quitting = true
+	prepare_shutdown()
+	# Audio advances on wall time. A long initial frame or fixed FPS can
+	# expire a scene timer before the mixer has retired a single voice.
+	var deadline: int = Time.get_ticks_msec() + 220
+	while Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+	get_tree().quit()
+
+func prepare_shutdown() -> void:
+	# No new collisions or cues while the mixer retires the last playback buffers.
+	if has_run():
+		run_instance.process_mode = Node.PROCESS_MODE_DISABLED
+	_audio_call("stop_all_music")
+	for player: AudioStreamPlayer in get_tree().root.find_children("*", "AudioStreamPlayer", true, false):
+		player.stop()
 
 func _ensure_spacebar_not_ui_select() -> void:
 	if not InputMap.has_action("ui_select"):
@@ -104,9 +162,9 @@ func is_test_lab_unlocked() -> bool:
 func reset_progress() -> void:
 	_ensure_unlock_manager()
 	if unlock_manager != null:
-		unlock_manager.call("reset_progress")
+		unlock_manager.reset_progress()
 
-func get_unlock_manager() -> Node:
+func get_unlock_manager() -> UnlockManager:
 	_ensure_unlock_manager()
 	return unlock_manager
 
@@ -115,77 +173,76 @@ func _ensure_unlock_manager() -> void:
 		return
 	unlock_manager = UnlockManagerScript.new()
 	add_child(unlock_manager)
-	unlock_manager.call("load_progress")
+	unlock_manager.load_progress()
 
-func start_new_run(seed_value: int = 0) -> void:
-	_menu_music_restart_after_run = false
-	stop_combat_music()
-	stop_rest_music()
-	if run_instance and is_instance_valid(run_instance):
+func _dispose_run() -> void:
+	if has_run():
+		unlock_manager.unbind_run_context()
+		run_instance.process_mode = Node.PROCESS_MODE_DISABLED
 		run_instance.queue_free()
+		run_instance = null
+
+func _prepare_run() -> void:
+	_dispose_run()
 	run_instance = RUN_SCENE.instantiate()
-	if run_instance.has_method("set_pending_seed"):
-		run_instance.set_pending_seed(seed_value)
-	if run_instance.has_method("set_test_lab_enabled"):
-		if _test_lab_unlocked:
-			run_instance.set_test_lab_enabled(true, false)
-		else:
-			run_instance.set_test_lab_enabled(false)
+	run_instance.set_test_lab_enabled(_test_lab_unlocked, false)
+
+func _enter_run() -> void:
 	get_tree().root.add_child(run_instance)
-	if run_instance.has_method("on_menu_closed"):
-		run_instance.on_menu_closed()
-	_switch_to_scene(run_instance)
+	SceneNavigation.switch_to_scene(run_instance)
+
+func is_expert_unlocked() -> bool:
+	return run_archive.expert_unlocked
+
+func has_saved_run() -> bool:
+	return not run_archive.checkpoint.is_empty()
+
+func resume_run() -> void:
+	if has_run() or not has_saved_run():
+		return
+	_prepare_run()
+	run_instance.pending_checkpoint = run_archive.checkpoint
+	run_instance.run.difficulty = run_archive.checkpoint.run.difficulty
+	run_instance.set_pending_seed(run_archive.checkpoint.seed)
+	_enter_run()
+	if not run_instance.pending_checkpoint.is_empty():
+		_dispose_run()
+		run_archive.notice = "Saved route or deck is incompatible with this build."
+		show_menu()
+
+func start_new_run(seed_value: int = 0, difficulty: int = 0) -> void:
+	_prepare_run()
+	run_instance.run.difficulty = 1 if difficulty == 1 and is_expert_unlocked() else 0
+	run_instance.set_pending_seed(seed_value)
+	_enter_run()
 
 func start_practice(room_type: String, act_index: int, layout_id: String, floor_index: int = 1) -> void:
-	_menu_music_restart_after_run = false
-	stop_combat_music()
-	stop_rest_music()
-	if run_instance and is_instance_valid(run_instance):
-		run_instance.queue_free()
-	run_instance = RUN_SCENE.instantiate()
-	get_tree().root.add_child(run_instance)
-	if run_instance.has_method("set_test_lab_enabled"):
-		if _test_lab_unlocked:
-			run_instance.set_test_lab_enabled(true, false)
-	else:
-		run_instance.set_test_lab_enabled(false)
-	if run_instance.has_method("start_practice"):
-		run_instance.start_practice(room_type, act_index, layout_id, floor_index)
-	if run_instance.has_method("on_menu_closed"):
-		run_instance.on_menu_closed()
-	_switch_to_scene(run_instance)
+	_prepare_run()
+	run_instance.start_practice(room_type, act_index, layout_id, floor_index)
+	_enter_run()
 
 func end_run_to_menu() -> void:
-	_menu_music_restart_after_run = false
-	stop_combat_music()
-	stop_shop_music()
-	stop_rest_music()
-	if run_instance and is_instance_valid(run_instance):
-		run_instance.queue_free()
-	run_instance = null
+	if has_run() and run_instance.can_archive() and has_saved_run():
+		run_archive.abandon()
+	_dispose_run()
 	show_menu()
-	start_menu_music()
 
 func continue_run() -> void:
 	if not has_run():
 		return
-	_menu_music_restart_after_run = false
-	stop_rest_music()
 	if run_instance.has_method("on_menu_closed"):
 		run_instance.on_menu_closed()
-	_switch_to_scene(run_instance)
+	SceneNavigation.switch_to_scene(run_instance)
 
 func show_menu() -> void:
 	_ensure_menu()
-	if _menu_music_restart_after_run:
-		start_menu_music()
-		_menu_music_restart_after_run = false
 	if run_instance and is_instance_valid(run_instance):
 		if run_instance.has_method("on_menu_opened"):
 			run_instance.on_menu_opened()
-		_show_menu_overlay()
+		SceneNavigation.show_menu_overlay()
 		return
-	_switch_to_scene(menu_instance)
+	play_music("menu")
+	SceneNavigation.switch_to_scene(menu_instance)
 
 func _ensure_menu() -> void:
 	if menu_instance == null or not is_instance_valid(menu_instance):
@@ -195,38 +252,38 @@ func _ensure_menu() -> void:
 func show_help() -> void:
 	_ensure_help()
 	if run_instance and is_instance_valid(run_instance):
-		_show_menu_overlay()
+		SceneNavigation.show_menu_overlay()
 	else:
 		_ensure_menu()
-		_set_scene_active(menu_instance, true)
+		SceneNavigation.set_scene_active(menu_instance, true)
 	_show_help_overlay()
 
 func show_settings() -> void:
 	_ensure_settings()
 	if run_instance and is_instance_valid(run_instance):
-		_show_menu_overlay()
+		SceneNavigation.show_menu_overlay()
 	else:
 		_ensure_menu()
-		_set_scene_active(menu_instance, true)
+		SceneNavigation.set_scene_active(menu_instance, true)
 	_show_settings_overlay()
 
 func close_settings() -> void:
 	if settings_instance and is_instance_valid(settings_instance):
-		_set_scene_active(settings_instance, false)
+		SceneNavigation.set_scene_active(settings_instance, false)
 	if run_instance and is_instance_valid(run_instance):
-		_show_menu_overlay()
+		SceneNavigation.show_menu_overlay()
 		return
 	_ensure_menu()
-	_set_scene_active(menu_instance, true)
+	SceneNavigation.set_scene_active(menu_instance, true)
 
 func close_help() -> void:
 	if help_instance and is_instance_valid(help_instance):
-		_set_scene_active(help_instance, false)
+		SceneNavigation.set_scene_active(help_instance, false)
 	if run_instance and is_instance_valid(run_instance):
-		_show_menu_overlay()
+		SceneNavigation.show_menu_overlay()
 		return
 	_ensure_menu()
-	_set_scene_active(menu_instance, true)
+	SceneNavigation.set_scene_active(menu_instance, true)
 
 func _show_settings_overlay() -> void:
 	if settings_instance == null or not is_instance_valid(settings_instance):
@@ -247,45 +304,9 @@ func _show_help_overlay() -> void:
 		root.move_child(help_instance, root.get_child_count() - 1)
 
 func show_test_lab() -> void:
-	_menu_music_restart_after_run = false
-	stop_menu_music()
-	stop_rest_music()
-	if run_instance and is_instance_valid(run_instance):
-		run_instance.queue_free()
-	run_instance = RUN_SCENE.instantiate()
-	get_tree().root.add_child(run_instance)
-	if run_instance.has_method("set_test_lab_enabled"):
-		run_instance.set_test_lab_enabled(true, true)
-	if run_instance.has_method("on_menu_closed"):
-		run_instance.on_menu_closed()
-	_switch_to_scene(run_instance)
-
-func _switch_to_scene(scene_instance: Node) -> void:
-	for instance in _all_scene_instances():
-		if instance == null or not is_instance_valid(instance):
-			continue
-		_set_scene_active(instance, instance == scene_instance)
-	if scene_instance and is_instance_valid(scene_instance):
-		get_tree().current_scene = scene_instance
-
-func _set_scene_active(scene_instance: Node, active: bool) -> void:
-	scene_instance.visible = active
-	scene_instance.process_mode = Node.PROCESS_MODE_INHERIT if active else Node.PROCESS_MODE_DISABLED
-
-func _show_menu_overlay() -> void:
-	if menu_instance == null or not is_instance_valid(menu_instance):
-		return
-	menu_instance.visible = true
-	menu_instance.process_mode = Node.PROCESS_MODE_INHERIT
-	if run_instance and is_instance_valid(run_instance):
-		run_instance.visible = true
-		run_instance.process_mode = Node.PROCESS_MODE_DISABLED
-	if get_tree() and get_tree().root:
-		var root := get_tree().root
-		root.move_child(menu_instance, root.get_child_count() - 1)
-
-func _all_scene_instances() -> Array[Node]:
-	return [menu_instance, run_instance, help_instance, settings_instance]
+	_prepare_run()
+	run_instance.set_test_lab_enabled(true, true)
+	_enter_run()
 
 func _ensure_help() -> void:
 	if help_instance == null or not is_instance_valid(help_instance):
@@ -298,37 +319,10 @@ func _ensure_settings() -> void:
 		get_tree().root.add_child(settings_instance)
 
 func _apply_saved_settings() -> void:
-	var config := ConfigFile.new()
-	var err: int = config.load(SETTINGS_PATH)
-	_settings_window_mode = DisplayServer.WINDOW_MODE_FULLSCREEN
-	_settings_resolution = DisplayServer.screen_get_size()
-	var audio_master: float = 1.0
-	var audio_music: float = 1.0
-	var audio_sfx: float = 1.0
-	_settings_vfx_enabled = true
-	_settings_vfx_intensity = 1.0
-	_settings_ball_speed_multiplier = 1.0
-	_settings_paddle_speed_multiplier = 1.0
-	if err == OK:
-		_settings_window_mode = int(config.get_value("graphics", "window_mode", _settings_window_mode))
-		var saved: Vector2i = config.get_value("graphics", "resolution", _settings_resolution)
-		if saved.x > 0 and saved.y > 0:
-			_settings_resolution = saved
-		audio_master = float(config.get_value("audio", "master", audio_master))
-		audio_music = float(config.get_value("audio", "music", audio_music))
-		audio_sfx = float(config.get_value("audio", "sfx", audio_sfx))
-		_settings_vfx_enabled = bool(config.get_value("visual", "vfx_enabled", _settings_vfx_enabled))
-		_settings_vfx_intensity = float(config.get_value("visual", "vfx_intensity", _settings_vfx_intensity))
-		_settings_ball_speed_multiplier = float(config.get_value("gameplay", "ball_speed_multiplier", _settings_ball_speed_multiplier))
-		_settings_paddle_speed_multiplier = float(config.get_value("gameplay", "paddle_speed_multiplier", _settings_paddle_speed_multiplier))
-	audio_master = clampf(audio_master, 0.0, 1.0)
-	audio_music = clampf(audio_music, 0.0, 1.0)
-	audio_sfx = clampf(audio_sfx, 0.0, 1.0)
-	_settings_vfx_intensity = clampf(_settings_vfx_intensity, 0.0, 1.0)
-	_settings_ball_speed_multiplier = clampf(_settings_ball_speed_multiplier, 0.5, 1.5)
-	_settings_paddle_speed_multiplier = clampf(_settings_paddle_speed_multiplier, 0.5, 1.5)
-	_audio_call("set_audio_levels", [audio_master, audio_music, audio_sfx])
-	_apply_graphics_settings()
+	_settings = GameSettings.new()
+	_audio_call("set_audio_levels", [_settings.master, _settings.music, _settings.sfx])
+	# Explicit launch flags override saved preferences for this session only.
+	_apply_graphics_settings(OS.get_environment("SHATTERSHOT_WINDOW_OVERRIDE") != "1")
 
 func _apply_global_theme() -> void:
 	if get_tree() == null or get_tree().root == null:
@@ -345,102 +339,13 @@ func get_global_theme() -> Theme:
 	return _global_theme
 
 func bind_button_feedback(root: Node) -> void:
-	if root == null:
-		return
-	_bind_button_feedback_recursive(root)
-
-func _bind_button_feedback_recursive(node: Node) -> void:
-	if node is BaseButton:
-		_bind_button_feedback(node as BaseButton)
-	for child in node.get_children():
-		_bind_button_feedback_recursive(child)
-
-func _bind_button_feedback(button: BaseButton) -> void:
-	if button.is_in_group(UI_PARTICLE_IGNORE_GROUP):
-		return
-	if button.has_meta("ui_particles_bound"):
-		return
-	button.set_meta("ui_particles_bound", true)
-	button.pressed.connect(func() -> void:
-		var color := _button_particle_color(button)
-		var position := _button_particle_position(button)
-		_spawn_button_particles(position, color, UI_PARTICLE_COUNT)
-	)
-
-func _button_particle_position(button: Control) -> Vector2:
-	if button.is_hovered() and button.get_viewport():
-		return button.get_viewport().get_mouse_position()
-	return button.get_global_rect().get_center()
-
-func _button_particle_color(button: Control) -> Color:
-	var color := button.self_modulate
-	if color != Color(1, 1, 1, 1):
-		return color
-	var pressed := button.get_theme_stylebox("pressed", "Button")
-	if pressed is StyleBoxFlat:
-		return (pressed as StyleBoxFlat).bg_color
-	return button.get_theme_color("font_color", "Button")
-
-func _spawn_button_particles(position: Vector2, color: Color, count: int) -> void:
-	var scaled_count: int = get_vfx_count(count)
-	if scaled_count <= 0:
-		return
-	_ensure_ui_particles_root()
-	if _ui_particles_root == null:
-		return
-	for _i in range(scaled_count):
-		var particle := UI_PARTICLE_SCENE.instantiate()
-		if particle == null:
-			continue
-		_ui_particles_root.add_child(particle)
-		if particle is Node2D:
-			var node := particle as Node2D
-			var jitter := Vector2(
-				_ui_particle_rng.randf_range(-6.0, 6.0),
-				_ui_particle_rng.randf_range(-6.0, 6.0)
-			)
-			node.position = position + jitter
-		if particle.has_method("setup"):
-			var velocity := Vector2(
-				_ui_particle_rng.randf_range(UI_PARTICLE_SPEED_X.x, UI_PARTICLE_SPEED_X.y),
-				_ui_particle_rng.randf_range(UI_PARTICLE_SPEED_Y.x, UI_PARTICLE_SPEED_Y.y)
-			)
-			particle.call("setup", color, velocity)
-
-func _ensure_ui_particles_root() -> void:
-	if _ui_particles_layer != null and is_instance_valid(_ui_particles_layer):
-		return
-	if get_tree() == null or get_tree().root == null:
-		return
-	_ui_particles_layer = CanvasLayer.new()
-	_ui_particles_layer.layer = 100
-	_ui_particles_root = Node2D.new()
-	_ui_particles_layer.add_child(_ui_particles_root)
-	get_tree().root.add_child(_ui_particles_layer)
+	_feedback.bind_button_feedback(root)
 
 func apply_neutral_button_style(button: BaseButton) -> void:
-	if button == null:
-		return
-	button.add_theme_stylebox_override("normal", _make_button_box(NEUTRAL_BUTTON_NORMAL))
-	button.add_theme_stylebox_override("hover", _make_button_box(NEUTRAL_BUTTON_HOVER))
-	button.add_theme_stylebox_override("pressed", _make_button_box(NEUTRAL_BUTTON_PRESSED))
+	_feedback.apply_neutral_button_style(button)
 
 func apply_neutral_button_style_no_hover(button: BaseButton) -> void:
-	if button == null:
-		return
-	var normal := _make_button_box(NEUTRAL_BUTTON_NORMAL)
-	button.add_theme_stylebox_override("normal", normal)
-	button.add_theme_stylebox_override("hover", normal)
-	button.add_theme_stylebox_override("pressed", _make_button_box(NEUTRAL_BUTTON_PRESSED))
-
-func _make_button_box(color: Color) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = color
-	box.content_margin_left = 10
-	box.content_margin_top = 6
-	box.content_margin_right = 10
-	box.content_margin_bottom = 6
-	return box
+	_feedback.apply_neutral_button_style_no_hover(button)
 
 func get_base_resolution() -> Vector2i:
 	var width: int = int(ProjectSettings.get_setting(
@@ -494,48 +399,40 @@ func _connect_window_signals() -> void:
 		if not root.size_changed.is_connected(_refresh_layout_cache):
 			root.size_changed.connect(_refresh_layout_cache)
 
-func _apply_graphics_settings() -> void:
-	DisplayServer.window_set_mode(_settings_window_mode)
-	if _settings_window_mode == DisplayServer.WINDOW_MODE_WINDOWED:
+func _apply_graphics_settings(apply_window: bool = true) -> void:
+	if apply_window:
+		DisplayServer.window_set_mode(_settings.window_mode)
+	if apply_window and _settings.window_mode == DisplayServer.WINDOW_MODE_WINDOWED:
 		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
 		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_RESIZE_DISABLED, false)
-		if _settings_resolution.x > 0 and _settings_resolution.y > 0:
-			DisplayServer.window_set_size(_settings_resolution)
+		if _settings.resolution.x > 0 and _settings.resolution.y > 0:
+			DisplayServer.window_set_size(_settings.resolution)
 	if get_tree() and get_tree().root:
 		var root := get_tree().root
 		root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 		root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
 		root.content_scale_size = Vector2(get_layout_resolution())
 
-func notify_run_completed() -> void:
-	_menu_music_restart_after_run = true
-
 func _save_settings() -> void:
-	var config := ConfigFile.new()
-	config.load(SETTINGS_PATH)
-	config.set_value("graphics", "window_mode", _settings_window_mode)
-	config.set_value("graphics", "resolution", _settings_resolution)
-	config.set_value("audio", "master", get_audio_master())
-	config.set_value("audio", "music", get_audio_music())
-	config.set_value("audio", "sfx", get_audio_sfx())
-	config.set_value("visual", "vfx_enabled", _settings_vfx_enabled)
-	config.set_value("visual", "vfx_intensity", _settings_vfx_intensity)
-	config.set_value("gameplay", "ball_speed_multiplier", _settings_ball_speed_multiplier)
-	config.set_value("gameplay", "paddle_speed_multiplier", _settings_paddle_speed_multiplier)
-	config.save(SETTINGS_PATH)
+	_settings.master = get_audio_master()
+	_settings.music = get_audio_music()
+	_settings.sfx = get_audio_sfx()
+	var error: Error = _settings.save()
+	if error != OK:
+		push_error("Cannot save settings: " + error_string(error))
 
 func set_graphics_settings(window_mode: int, resolution: Vector2i) -> void:
-	_settings_window_mode = window_mode
+	_settings.window_mode = window_mode
 	if resolution.x > 0 and resolution.y > 0:
-		_settings_resolution = resolution
+		_settings.resolution = resolution
 	_apply_graphics_settings()
 	_save_settings()
 
 func get_graphics_window_mode() -> int:
-	return _settings_window_mode
+	return _settings.window_mode
 
 func get_graphics_resolution() -> Vector2i:
-	return _settings_resolution
+	return _settings.resolution
 
 func set_audio_levels(master: float, music: float, sfx: float) -> void:
 	_audio_call("set_audio_levels", [master, music, sfx])
@@ -550,34 +447,8 @@ func get_audio_music() -> float:
 func get_audio_sfx() -> float:
 	return _audio_get_float("get_audio_sfx", 1.0)
 
-func start_combat_music() -> void:
-	_audio_call("start_combat_music")
-
-func stop_combat_music() -> void:
-	_audio_call("stop_combat_music")
-
-func start_shop_music() -> void:
-	_audio_call("start_shop_music")
-
-func stop_shop_music() -> void:
-	_audio_call("stop_shop_music")
-
-func start_rest_music() -> void:
-	_rest_music_active_until_planning = true
-	_audio_call("start_rest_music")
-
-func stop_rest_music() -> void:
-	_rest_music_active_until_planning = false
-	_audio_call("stop_rest_music")
-
-func is_rest_music_active() -> bool:
-	return _rest_music_active_until_planning
-
-func start_menu_music() -> void:
-	_audio_call("start_menu_music")
-
-func stop_menu_music() -> void:
-	_audio_call("stop_menu_music")
+func play_music(room: String, planning: bool = false) -> void:
+	_audio_call("play_music", [room, planning])
 
 func play_bounce_sfx(player: AudioStreamPlayer) -> void:
 	_audio_call("play_bounce_sfx", [player])
@@ -602,34 +473,34 @@ func _audio_get_float(method: String, default_value: float) -> float:
 	return float(value)
 
 func set_vfx_enabled(enabled: bool) -> void:
-	_settings_vfx_enabled = enabled
+	_settings.vfx_enabled = enabled
 	_save_settings()
 
 func set_vfx_intensity(intensity: float) -> void:
-	_settings_vfx_intensity = clampf(intensity, 0.0, 1.0)
+	_settings.vfx_intensity = clampf(intensity, 0.0, 1.0)
 	_save_settings()
 
 func get_vfx_enabled() -> bool:
-	return _settings_vfx_enabled
+	return _settings.vfx_enabled
 
 func get_vfx_intensity() -> float:
-	return _settings_vfx_intensity
+	return _settings.vfx_intensity
 
 func get_vfx_count(base_count: int) -> int:
-	if not _settings_vfx_enabled:
+	if not _settings.vfx_enabled:
 		return 0
-	return int(round(float(base_count) * _settings_vfx_intensity))
+	return int(round(float(base_count) * _settings.vfx_intensity))
 
 func set_gameplay_speed_settings(ball_multiplier: float, paddle_multiplier: float) -> void:
-	_settings_ball_speed_multiplier = clampf(ball_multiplier, 0.5, 1.5)
-	_settings_paddle_speed_multiplier = clampf(paddle_multiplier, 0.5, 1.5)
+	_settings.ball_speed_multiplier = clampf(ball_multiplier, 0.5, 1.5)
+	_settings.paddle_speed_multiplier = clampf(paddle_multiplier, 0.5, 1.5)
 	_save_settings()
 	if run_instance and is_instance_valid(run_instance):
 		if run_instance.has_method("apply_gameplay_settings"):
 			run_instance.apply_gameplay_settings()
 
 func get_ball_speed_multiplier() -> float:
-	return _settings_ball_speed_multiplier
+	return _settings.ball_speed_multiplier
 
 func get_paddle_speed_multiplier() -> float:
-	return _settings_paddle_speed_multiplier
+	return _settings.paddle_speed_multiplier

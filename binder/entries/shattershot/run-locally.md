@@ -21,7 +21,7 @@ references: ["README.md", "DEVELOPMENT.md", "start.sh", "project.godot"]
 ## Default guidance
 - Use Godot `4.5.1` (project targets Godot `4.5`).
 - Import `project.godot` in the Godot editor and press Play.
-- On Linux/macOS, `./start.sh` launches the project using a Godot binary at `../Godot_v4.5.1` (edit the script if your path differs).
+- On Linux/macOS, `./start.sh` launches the project using `GODOT_BIN`, `../Godot_v4.5.1`, `builds/tools/Godot_v4.5.1`, or `godot` on PATH, in that order.
 - Controls rely on Godot actions (`ui_left`, `ui_right`, `ui_accept`, `ui_cancel`); the project binds `A`/`D` at runtime.
 - Saved settings are stored in `user://settings.cfg`.
 
@@ -33,7 +33,7 @@ references: ["README.md", "DEVELOPMENT.md", "start.sh", "project.godot"]
 
 ## Pitfalls
 - Using the wrong Godot version and getting import/runtime issues.
-- Forgetting to update `start.sh` if your local Godot binary path differs.
+- Launching an older export after editing the source. Use `./start.sh` for development.
 - Confusing `user://` paths (per-user data) with repo files.
 
 ## Verification

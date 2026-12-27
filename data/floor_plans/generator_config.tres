@@ -13,6 +13,8 @@ treasure_reward_weights = {
 }
 room_weights = {
 "combat": 6,
+"event": 2,
+"challenge": 1,
 "elite": 3,
 "mystery": 2,
 "rest": 1,

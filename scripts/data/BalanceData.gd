@@ -19,8 +19,8 @@ class_name BalanceData
 	"upgrade_price": 60,
 	"upgrade_hand_bonus": 1,
 	"vitality_price": 60,
-	"vitality_max_hp_bonus": 10,
-	"vitality_heal": 10,
+	"vitality_max_hp_bonus": 25,
+	"vitality_heal": 30,
 	"reroll_base_price": 20,
 	"reroll_multiplier": 1.8,
 	"energy_price": 70,
@@ -29,13 +29,21 @@ class_name BalanceData
 	"paddle_width_bonus": 10.0,
 	"paddle_speed_price": 60,
 	"paddle_speed_bonus_percent": 10.0,
-	"reserve_ball_price": 80,
+	"reserve_ball_price": 85,
 	"reserve_ball_bonus": 1,
 	"discount_price": 50,
-	"discount_percent": 20.0,
+	"discount_percent": 10.0,
 	"discount_max": 5,
-	"entry_card_price": 70,
+	"entry_card_price": 45,
 	"entry_card_count": 1
 }
 
 @export var reward_card_count: int = 3
+
+@export var rarity_weights: Dictionary = {"common": 5, "uncommon": 3, "rare": 1}
+
+@export var challenge_gold: int = 45
+@export var challenge_threat: float = 1.25
+@export var event_hp_cost: int = 12
+@export var expert_speed: float = 1.12
+@export var expert_threat: float = 1.2

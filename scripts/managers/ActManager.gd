@@ -40,16 +40,6 @@ func get_active_act_config() -> Resource:
 		return act_config_script.new() if act_config_script != null else null
 	return act_config
 
-func get_intro_text(is_elite: bool, is_boss: bool) -> String:
-	var act_config := get_active_act_config()
-	if act_config == null:
-		return "Boss fight. Plan carefully." if is_boss else "Plan your volley, then launch."
-	if is_boss:
-		return act_config.boss_intro
-	if is_elite:
-		return act_config.elite_intro
-	return act_config.combat_intro
-
 func get_ball_speed_multiplier() -> float:
 	var act_config := get_active_act_config()
 	return act_config.ball_speed_multiplier if act_config != null else 1.0
@@ -62,20 +52,16 @@ func _load_act_configs() -> void:
 	act_configs_by_index.clear()
 	if act_config_dir == "" or act_config_script == null:
 		return
-	var dir := DirAccess.open(act_config_dir)
-	if dir == null:
-		return
-	dir.list_dir_begin()
-	var file_name: String = dir.get_next()
-	while file_name != "":
-		if not dir.current_is_dir() and file_name.ends_with(".tres"):
+	# ResourceLoader exposes the original names of remapped files in PCKs.
+	var files: PackedStringArray = ResourceLoader.list_directory(act_config_dir)
+	files.sort()
+	for file_name: String in files:
+		if file_name.ends_with(".tres"):
 			var resource_path: String = act_config_dir.path_join(file_name)
 			var resource: Resource = ResourceLoader.load(resource_path)
 			if resource != null and resource.get_script() == act_config_script:
 				var index: int = max(1, int(resource.act_index))
 				act_configs_by_index[index - 1] = resource
-		file_name = dir.get_next()
-	dir.list_dir_end()
 
 func _configure_act_lengths(default_max_combat: int) -> void:
 	act_floor_lengths.clear()

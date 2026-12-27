@@ -3,12 +3,15 @@ extends Control
 @onready var start_button: Button = $Center/VBox/Buttons/StartButton
 @onready var continue_button: Button = $Center/VBox/Buttons/ContinueRow/ContinueButton
 @onready var end_button: Button = $Center/VBox/Buttons/ContinueRow/EndButton
+@onready var history_button: Button = $Center/VBox/Buttons/HistoryButton
+@onready var archive_notice: Label = $Center/VBox/Buttons/ArchiveNotice
 @onready var help_button: Button = $Center/VBox/Buttons/HelpButton
 @onready var settings_button: Button = $Center/VBox/Buttons/SettingsButton
 @onready var test_button: Button = $Center/VBox/Buttons/TestButton
 @onready var quit_button: Button = $Center/VBox/Buttons/QuitButton
 @onready var seed_dialog: ConfirmationDialog = $SeedDialog
 @onready var seed_input: LineEdit = $SeedDialog/SeedDialogPanel/SeedInput
+@onready var difficulty: OptionButton = $SeedDialog/SeedDialogPanel/Difficulty
 @onready var seed_status: Label = $SeedDialog/SeedDialogPanel/SeedStatus
 @onready var practice_dialog: ConfirmationDialog = $PracticeDialog
 @onready var practice_room_type_option: OptionButton = $PracticeDialog/PracticeDialogPanel/RoomTypeRow/RoomTypeOption
@@ -24,38 +27,36 @@ var _practice_layout_id: String = "grid"
 var _practice_floor_index: int = 1
 var _layout_button_group: ButtonGroup = null
 var _pattern_registry: PatternRegistry = PatternRegistry.new()
-var _menu_palette: Array[Color] = [
-	Color(0.86, 0.32, 0.26),
-	Color(0.95, 0.60, 0.20),
-	Color(0.95, 0.85, 0.25),
-	Color(0.45, 0.78, 0.36),
-	Color(0.26, 0.62, 0.96),
-	Color(0.72, 0.46, 0.86)
-]
 
 func _ready() -> void:
+	App.menu_instance = self
+	if not App.has_run():
+		App.play_music("menu")
 	start_button.pressed.connect(_open_seed_dialog)
 	continue_button.pressed.connect(_continue_or_practice)
 	if end_button:
 		end_button.pressed.connect(_end_run_or_practice)
+	history_button.pressed.connect(_open_history)
 	help_button.pressed.connect(_open_help)
 	settings_button.pressed.connect(_open_settings)
 	test_button.pressed.connect(_open_test_lab)
-	quit_button.pressed.connect(_quit_game)
+	quit_button.pressed.connect(App.request_quit)
 	visibility_changed.connect(_update_continue_button)
 	if seed_dialog:
+		difficulty.add_item("Standard", 0)
+		difficulty.add_item("Expert", 1)
 		seed_dialog.dialog_hide_on_ok = false
 		seed_dialog.confirmed.connect(_start_game)
-		var ok_button: Button = seed_dialog.get_ok_button()
-		if ok_button:
-			ok_button.pressed.connect(_start_game)
 	if seed_input:
 		seed_input.text_changed.connect(_on_seed_text_changed)
 	_layout_button_group = ButtonGroup.new()
 	_setup_practice_dialog()
 	_lock_test_lab()
-	_apply_menu_palette()
 	_update_continue_button()
+	if App.has_saved_run() and not App.has_run():
+		continue_button.grab_focus()
+	else:
+		start_button.grab_focus()
 	App.bind_button_feedback(self)
 
 func _input(event: InputEvent) -> void:
@@ -93,6 +94,11 @@ func _open_seed_dialog() -> void:
 		return
 	_set_seed_status("")
 	seed_input.text = ""
+	var unlocked: bool = App.is_expert_unlocked()
+	difficulty.set_item_text(1, "Expert" if unlocked else "Expert  /  Win a run to unlock")
+	difficulty.set_item_disabled(1, not unlocked)
+	difficulty.select(0)
+	seed_dialog.ok_button_text = "Replace saved run" if App.has_saved_run() else "Start"
 	seed_dialog.popup_centered()
 	if seed_input:
 		seed_input.grab_focus()
@@ -102,7 +108,7 @@ func _start_game() -> void:
 	if not bool(result.get("valid", false)):
 		return
 	_set_seed_status("")
-	App.start_new_run(int(result.get("seed", 0)))
+	App.start_new_run(int(result.get("seed", 0)), difficulty.selected)
 	if seed_dialog:
 		seed_dialog.hide()
 
@@ -110,13 +116,52 @@ func _continue_or_practice() -> void:
 	if App.has_run():
 		App.continue_run()
 		return
+	if App.has_saved_run():
+		App.resume_run()
+		return
 	_open_practice_dialog()
 
 func _end_run_or_practice() -> void:
 	if not App.has_run():
+		_open_practice_dialog()
 		return
 	App.end_run_to_menu()
 	_update_continue_button()
+
+func _open_history() -> void:
+	var records: Array[Dictionary] = App.run_archive.history
+	if records.is_empty():
+		return
+	var dialog: ConfirmationDialog = ConfirmationDialog.new()
+	dialog.name = "RunHistory"
+	dialog.title = "Run History"
+	dialog.ok_button_text = "Replace saved run and replay" if App.has_saved_run() else "Replay seed"
+	dialog.cancel_button_text = "Close"
+	dialog.visibility_changed.connect(func() -> void:
+		if not dialog.visible:
+			dialog.queue_free()
+	)
+	var layout: VBoxContainer = VBoxContainer.new()
+	layout.add_theme_constant_override("separation", 16)
+	var select: OptionButton = OptionButton.new()
+	for record: Dictionary in records:
+		var result: String = "Victory" if record.won else "Defeat"
+		if record.difficulty == 1:
+			result += " (Expert)"
+		select.add_item("%s   /   %s   /   Act %d, Floor %d" % [record.date, result, record.act, record.floor])
+	layout.add_child(select)
+	var report: RunReport = RunReport.new()
+	layout.add_child(report)
+	report.display(records[0])
+	select.item_selected.connect(func(index: int) -> void: report.display(records[index]))
+	dialog.confirmed.connect(func() -> void:
+		var record: Dictionary = records[select.selected]
+		App.start_new_run(record.seed, record.difficulty)
+	)
+	dialog.add_child(layout)
+	add_child(dialog)
+	dialog.popup_centered(Vector2i(500, 350))
+	select.grab_focus()
 
 func _open_help() -> void:
 	App.show_help()
@@ -127,12 +172,14 @@ func _open_settings() -> void:
 func _open_test_lab() -> void:
 	App.show_test_lab()
 
-func _quit_game() -> void:
-	get_tree().quit()
-
 func _update_continue_button() -> void:
 	if continue_button == null:
 		return
+	archive_notice.text = App.run_archive.notice
+	archive_notice.visible = not archive_notice.text.is_empty()
+	history_button.disabled = App.run_archive.history.is_empty()
+	history_button.tooltip_text = "Finish a run to see your results." if history_button.disabled else "Review results and replay a seed."
+	continue_button.tooltip_text = ""
 	if App.has_run():
 		continue_button.text = "Continue"
 		continue_button.disabled = false
@@ -140,6 +187,13 @@ func _update_continue_button() -> void:
 			end_button.visible = true
 			end_button.disabled = false
 			end_button.text = "End Practice" if App.is_practice_run() else "End Run"
+	elif App.has_saved_run():
+		var saved: Dictionary = App.run_archive.checkpoint
+		continue_button.text = "Resume Expert" if saved.run.difficulty == 1 else "Resume"
+		continue_button.tooltip_text = "Act %d, floor %d  /  %d HP  /  Seed %d\nReturn to the last map checkpoint." % [
+			saved.act + 1, saved.run.floor_index + 1, saved.run.hp, saved.seed]
+		end_button.visible = true
+		end_button.text = "Practice"
 	else:
 		continue_button.text = "Practice"
 		continue_button.disabled = false
@@ -152,9 +206,6 @@ func _setup_practice_dialog() -> void:
 		return
 	practice_dialog.dialog_hide_on_ok = false
 	practice_dialog.confirmed.connect(_start_practice)
-	var ok_button: Button = practice_dialog.get_ok_button()
-	if ok_button:
-		ok_button.pressed.connect(_start_practice)
 	if practice_room_type_option:
 		practice_room_type_option.clear()
 		practice_room_type_option.add_item("Combat", 0)
@@ -391,44 +442,22 @@ func _set_seed_status(message: String) -> void:
 	seed_status.text = message
 
 func _apply_menu_palette() -> void:
-	var buttons := _menu_buttons()
-	var palette_size := _menu_palette.size()
-	for i in range(buttons.size()):
-		var button := buttons[i]
-		if button == null:
-			continue
-		var color := _menu_palette[i % palette_size]
-		var hover := color.darkened(0.12)
-		var pressed := color.darkened(0.22)
-		button.add_theme_stylebox_override("normal", _make_button_box(color))
-		button.add_theme_stylebox_override("hover", _make_button_box(hover))
-		button.add_theme_stylebox_override("pressed", _make_button_box(pressed))
-
-func _menu_buttons() -> Array[Button]:
-	var buttons: Array[Button] = []
-	if start_button:
-		buttons.append(start_button)
-	if continue_button:
-		buttons.append(continue_button)
-	if end_button and end_button.visible:
-		buttons.append(end_button)
-	if help_button:
-		buttons.append(help_button)
-	if settings_button:
-		buttons.append(settings_button)
-	if test_button and test_button.visible:
-		buttons.append(test_button)
-	if quit_button:
-		buttons.append(quit_button)
-	return buttons
+	for button: Button in [start_button, continue_button, end_button, history_button, help_button, settings_button, test_button, quit_button]:
+		var primary: bool = button == start_button
+		var fill: Color = Color("ffad46") if primary else Color("081e28ef")
+		var ink: Color = Color("08151b") if primary else Color("ecfaff")
+		button.custom_minimum_size.y = 46 if primary else 40
+		button.add_theme_font_size_override("font_size", 18 if primary else 16)
+		for key: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			button.add_theme_color_override(key, ink)
+		button.add_theme_stylebox_override("normal", _make_button_box(fill))
+		button.add_theme_stylebox_override("hover", _make_button_box(fill.lightened(0.16)))
+		button.add_theme_stylebox_override("pressed", _make_button_box(fill.darkened(0.12)))
 
 func _make_button_box(color: Color) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
+	var box: StyleBoxFlat = StyleBoxFlat.new()
 	box.bg_color = color
-	box.content_margin_left = 10
-	box.content_margin_top = 6
-	box.content_margin_right = 10
-	box.content_margin_bottom = 6
-	box.shadow_color = Color.WHITE
-	box.shadow_size = 2
+	box.set_corner_radius_all(4)
+	box.set_border_width_all(1)
+	box.border_color = color.lightened(0.24)
 	return box

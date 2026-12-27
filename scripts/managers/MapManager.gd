@@ -146,6 +146,10 @@ func room_label(room_type: String) -> String:
 	match room_type:
 		"combat":
 			return "Combat"
+		"challenge":
+			return "Challenge"
+		"event":
+			return "Event"
 		"elite":
 			return "Elite"
 		"rest":

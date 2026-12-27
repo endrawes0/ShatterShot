@@ -1,122 +1,322 @@
 [gd_resource type="Resource" script_class="CardData" load_steps=2 format=3 uid="uid://c1nrgx2dp2c32"]
 
-[ext_resource type="Script" uid="uid://jh14sn6ualhk" path="res://scripts/data/CardData.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/data/CardData.gd" id="1"]
 
 [resource]
 script = ExtResource("1")
 card_data = {
+"barrage": {
+"cost": 2,
+"desc": "+2 launches and +1 damage. Exhaust.",
+"exhaust": true,
+"name": "Barrage",
+"power": 2,
+"rarity": "rare",
+"type": "offense",
+"upgrade": {
+"desc": "+3 launches and +1 damage. Exhaust.",
+"power": 3
+}
+},
 "bomb": {
 "cost": 2,
 "desc": "Destroy up to 3 random bricks.",
-"emoji": "💣",
-"emoji_rotation": 0.0,
 "name": "Bomb",
-"type": "offense"
+"power": 3,
+"rarity": "uncommon",
+"type": "offense",
+"upgrade": {
+"desc": "Destroy up to 4 random bricks.",
+"power": 4
+}
+},
+"capacitor": {
+"cost": 1,
+"desc": "Gain 2 extra energy next turn.",
+"name": "Capacitor",
+"power": 2,
+"rarity": "common",
+"type": "utility",
+"upgrade": {
+"desc": "Gain 3 extra energy next turn.",
+"power": 3
+}
+},
+"cascade": {
+"cost": 3,
+"desc": "Every third break this volley blasts nearby bricks for 1.",
+"name": "Cascade",
+"power": 1,
+"rarity": "rare",
+"type": "offense",
+"upgrade": {
+"desc": "Every third break this volley blasts nearby bricks for 2.",
+"power": 2
+}
+},
+"charge": {
+"cost": 1,
+"desc": "+1 damage. Retain for +1 per volley, 3 times.",
+"name": "Charge",
+"power": 1,
+"rarity": "uncommon",
+"type": "offense",
+"upgrade": {
+"desc": "+2 damage. Retain for +1 per volley, 3 times.",
+"power": 2
+}
 },
 "focus": {
 "cost": 0,
 "desc": "+1 energy this turn.",
-"emoji": "🧠",
-"emoji_rotation": 0.0,
 "name": "Focus",
-"type": "utility"
+"power": 1,
+"rarity": "uncommon",
+"type": "utility",
+"upgrade": {
+"desc": "+2 energy this turn.",
+"power": 2
+}
+},
+"fortify": {
+"cost": 2,
+"desc": "Gain 12 block. Keep unused block for one more turn.",
+"name": "Fortify",
+"power": 12,
+"rarity": "uncommon",
+"type": "defense",
+"upgrade": {
+"desc": "Gain 16 block. Keep unused block for one more turn.",
+"power": 16
+}
 },
 "guard": {
 "cost": 1,
-"desc": "Gain 5 block. Block reduces threat damage this turn.",
-"emoji": "🛡️",
-"emoji_rotation": 0.0,
+"desc": "Gain 5 block this turn.",
 "name": "Guard",
-"type": "defense"
+"power": 5,
+"rarity": "common",
+"type": "defense",
+"upgrade": {
+"desc": "Gain 8 block this turn.",
+"power": 8
+}
 },
 "haste": {
 "cost": 1,
 "desc": "Paddle moves faster for 2 turns.",
-"emoji": "⚡⚡",
-"emoji_rotation": 0.0,
 "name": "Haste",
-"type": "utility"
+"power": 2,
+"rarity": "common",
+"type": "utility",
+"upgrade": {
+"desc": "Paddle moves faster for 3 turns.",
+"power": 3
+}
+},
+"last_stand": {
+"cost": 1,
+"desc": "Gain 4 block. Triple at half HP or less.",
+"name": "Last Stand",
+"power": 4,
+"rarity": "common",
+"type": "defense",
+"upgrade": {
+"desc": "Gain 6 block. Triple at half HP or less.",
+"power": 6
+}
+},
+"magnet": {
+"cost": 2,
+"desc": "Pull bonus balls within 210 px toward the paddle this volley.",
+"name": "Magnet",
+"power": 210,
+"rarity": "common",
+"type": "utility",
+"upgrade": {
+"desc": "Pull bonus balls within 310 px toward the paddle this volley.",
+"power": 310
+}
 },
 "moab": {
 "cost": 3,
 "desc": "Destroy up to 10 random bricks.",
-"emoji": "💣‼️",
-"emoji_rotation": 0.0,
 "name": "MOAB",
-"type": "offense"
+"power": 10,
+"rarity": "rare",
+"type": "offense",
+"upgrade": {
+"desc": "Destroy up to 12 random bricks.",
+"power": 12
+}
+},
+"overclock": {
+"cost": 1,
+"desc": "Double ball speed and damage this volley.",
+"name": "Overclock",
+"rarity": "rare",
+"type": "offense",
+"upgrade": {
+"cost": 0
+}
 },
 "parry": {
 "cost": 1,
 "desc": "Block wounds this volley.",
-"emoji": "⚔️",
-"emoji_rotation": 0.0,
 "name": "Parry",
-"type": "defense"
+"rarity": "common",
+"type": "defense",
+"upgrade": {
+"cost": 0
+}
 },
 "punch": {
 "cost": 1,
 "desc": "+1 volley damage.",
-"emoji": "👊",
-"emoji_rotation": 0.0,
 "name": "Punch",
-"type": "offense"
+"power": 1,
+"rarity": "common",
+"type": "offense",
+"upgrade": {
+"desc": "+2 volley damage.",
+"power": 2
+}
+},
+"purge": {
+"cost": 1,
+"desc": "Remove regen from up to 3 random bricks.",
+"name": "Purge",
+"power": 3,
+"rarity": "uncommon",
+"type": "defense",
+"upgrade": {
+"desc": "Remove regen from up to 5 random bricks.",
+"power": 5
+}
+},
+"quickdraw": {
+"cost": 1,
+"desc": "Gain 3 block and draw 1.",
+"name": "Quickdraw",
+"power": 3,
+"rarity": "common",
+"type": "defense",
+"upgrade": {
+"desc": "Gain 5 block and draw 1.",
+"power": 5
+}
 },
 "rally": {
 "cost": 0,
 "desc": "Draw 2 cards.",
-"emoji": "🎴🎴",
-"emoji_rotation": 0.0,
 "name": "Rally",
-"type": "utility"
+"power": 2,
+"rarity": "uncommon",
+"type": "utility",
+"upgrade": {
+"desc": "Draw 3 cards.",
+"power": 3
+}
+},
+"ricochet": {
+"cost": 2,
+"desc": "Each catch stacks +1 damage on that ball this volley.",
+"name": "Ricochet",
+"power": 1,
+"rarity": "common",
+"type": "offense",
+"upgrade": {
+"desc": "Each catch stacks +2 damage on that ball this volley.",
+"power": 2
+}
 },
 "riposte": {
 "cost": 2,
-"desc": "Discard a Parry card. Destroy a brick when Parry is used.",
-"emoji": "🗡️",
-"emoji_rotation": 180.0,
+"desc": "Discard Parry. Destroy a random brick per Wound blocked.",
 "name": "Riposte",
-"type": "offense"
+"rarity": "rare",
+"type": "offense",
+"upgrade": {
+"cost": 1
+}
+},
+"salvage": {
+"cost": 1,
+"desc": "+2 gold per bonus ball catch this volley.",
+"name": "Salvage",
+"power": 2,
+"rarity": "uncommon",
+"type": "utility",
+"upgrade": {
+"desc": "+3 gold per bonus ball catch this volley.",
+"power": 3
+}
+},
+"shield_bash": {
+"cost": 1,
+"desc": "Spend 5 block for +2 volley damage.",
+"name": "Shield Bash",
+"power": 2,
+"rarity": "uncommon",
+"type": "offense",
+"upgrade": {
+"desc": "Spend 5 block for +3 volley damage.",
+"power": 3
+}
 },
 "slow": {
 "cost": 1,
 "desc": "Slow balls this volley.",
-"emoji": "🦥",
-"emoji_rotation": 0.0,
 "name": "Sloth",
-"type": "defense"
+"rarity": "common",
+"type": "defense",
+"upgrade": {
+"cost": 0
+}
 },
 "twin": {
 "cost": 1,
 "desc": "Gain an extra launch this volley.",
-"emoji": "✌️",
-"emoji_rotation": 0.0,
 "name": "Twin Launch",
-"type": "offense"
+"power": 1,
+"rarity": "uncommon",
+"type": "offense",
+"upgrade": {
+"desc": "Gain 2 extra launches this volley.",
+"power": 2
+}
 },
 "what_doesnt_kill_us": {
 "cost": 1,
-"desc": "If you have a Wound in hand, remove it and gain 2 energy.",
-"emoji": "💪",
-"emoji_rotation": 0.0,
+"desc": "Remove a Wound from hand for 2 energy.",
 "name": "What Doesn't Kill Us",
-"type": "utility"
+"power": 2,
+"rarity": "uncommon",
+"type": "utility",
+"upgrade": {
+"desc": "Remove a Wound from hand for 3 energy.",
+"power": 3
+}
 },
 "widen": {
 "cost": 1,
 "desc": "Widen paddle for 2 turns.",
-"emoji": "➖",
-"emoji_rotation": 0.0,
 "name": "Widen Paddle",
-"type": "utility"
+"power": 2,
+"rarity": "common",
+"type": "utility",
+"upgrade": {
+"desc": "Widen paddle for 3 turns.",
+"power": 3
+}
 },
 "wound": {
 "cost": 1,
 "desc": "Pay 1 energy to remove it from your deck.",
-"emoji": "🤕🗡️",
-"emoji_rotation": 0.0,
 "name": "Wound",
+"rarity": "curse",
 "type": "curse"
 }
 }
-card_pool = Array[String](["punch", "twin", "guard", "widen", "bomb", "moab", "parry", "rally", "riposte", "focus", "haste", "slow", "what_doesnt_kill_us"])
+card_pool = Array[String](["punch", "twin", "guard", "widen", "bomb", "moab", "parry", "rally", "riposte", "focus", "haste", "slow", "what_doesnt_kill_us", "charge", "ricochet", "salvage", "overclock", "fortify", "magnet", "purge", "cascade", "shield_bash", "quickdraw", "barrage", "last_stand", "capacitor"])
 starting_deck = Array[String](["punch", "punch", "punch", "punch", "twin", "twin", "guard", "guard", "rally", "focus"])

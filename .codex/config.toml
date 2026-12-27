@@ -1,0 +1,6 @@
+[mcp_servers.shattershot]
+command = "uv"
+args = ["run", "--script", "tools/shattershot_mcp.py"]
+env_vars = ["GODOT_BIN", "DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "PULSE_SERVER", "LIBGL_ALWAYS_SOFTWARE", "GALLIUM_DRIVER"]
+startup_timeout_sec = 45
+tool_timeout_sec = 60
