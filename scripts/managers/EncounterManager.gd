@@ -124,15 +124,20 @@ func regen_bricks_on_drop() -> void:
 func _build_bricks(config: EncounterConfig, on_brick_destroyed: Callable, on_brick_damaged: Callable) -> void:
 	if bricks_root == null:
 		return
-	for cell in _get_layout_cells(config.rows, config.cols, config.pattern_id):
-		var row: int = cell.x
-		var col: int = cell.y
-		var data := _roll_brick_data(row, config)
-		var variants: Dictionary = _apply_cell_variants(row, col, config, data.variants)
-		var color: Color = data.color
-		if bool(variants.get("is_armor_core", false)):
-			color = Color(0.85, 0.2, 0.2)
-		_spawn_brick(row, col, config.rows, config.cols, data.hp_value, color, variants, on_brick_destroyed, on_brick_damaged)
+	var cells: Dictionary = config.cells if not config.cells.is_empty() else roll_cells(config)
+	for cell: Vector2i in cells:
+		var data: Dictionary = cells[cell]
+		var color: Color = Color(0.85, 0.2, 0.2) if data.get("is_armor_core", false) else _row_color(cell.x)
+		_spawn_brick(cell.x, cell.y, config.rows, config.cols, data.hp, color, data, on_brick_destroyed, on_brick_damaged)
+
+func roll_cells(config: EncounterConfig) -> Dictionary[Vector2i, Dictionary]:
+	var result: Dictionary[Vector2i, Dictionary] = {}
+	var policy: VariantPolicy = config.variant_policy if config.variant_policy != null else normal_variant_policy
+	for cell: Vector2i in _get_layout_cells(config.rows, config.cols, config.pattern_id):
+		var data: Dictionary = _apply_cell_variants(cell.x, cell.y, config, policy.roll_variants(rng))
+		data.hp = config.base_hp + int(cell.x / 2.0)
+		result[cell] = data
+	return result
 
 func _get_layout_cells(rows: int, cols: int, pattern_id: String) -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
@@ -148,15 +153,6 @@ func _get_layout_cells(rows: int, cols: int, pattern_id: String) -> Array[Vector
 			if not cells.has(core_cell):
 				cells.append(core_cell)
 	return cells
-
-func _roll_brick_data(row: int, config: EncounterConfig) -> Dictionary:
-	var hp_value: int = config.base_hp + int(row / 2.0)
-	var policy := config.variant_policy if config.variant_policy != null else normal_variant_policy
-	return {
-		"hp_value": hp_value,
-		"color": _row_color(row),
-		"variants": policy.roll_variants(rng)
-	}
 
 func _spawn_brick(row: int, col: int, _rows: int, cols: int, hp_value: int, color: Color, data: Dictionary, on_brick_destroyed: Callable, on_brick_damaged: Callable) -> void:
 	if bricks_root == null or brick_scene == null:
@@ -424,3 +420,33 @@ func drop_bricks_one_row(bottom_limit: float) -> bool:
 	if board != null and not formation.is_empty():
 		board.on_descent(top_margin)
 	return not formation.is_empty()
+
+func _scaled_variant_policy(policy: VariantPolicy, multiplier: float) -> VariantPolicy:
+	if policy == null:
+		return null
+	var scaled := policy.duplicate() as VariantPolicy
+	if scaled == null:
+		return policy
+	var scalar: float = max(0.0, multiplier)
+	scaled.shield_chance = clamp(policy.shield_chance * scalar, 0.0, 1.0)
+	scaled.regen_chance = clamp(policy.regen_chance * scalar, 0.0, 1.0)
+	scaled.curse_chance = clamp(policy.curse_chance * scalar, 0.0, 1.0)
+	return scaled
+
+func apply_act(config: EncounterConfig, is_elite: bool, is_boss: bool, act_config: Resource) -> void:
+	if config == null or act_config == null:
+		return
+	if is_boss:
+		config.base_hp = max(1, int(round(float(config.base_hp) * act_config.boss_hp_multiplier)))
+		if act_config.boss_pattern_id != "":
+			config.pattern_id = act_config.boss_pattern_id
+		if act_config.boss_variant_policy != null:
+			config.variant_policy = act_config.boss_variant_policy
+			if act_config.boss_variant_chance_multiplier != 1.0:
+				config.variant_policy = _scaled_variant_policy(config.variant_policy, act_config.boss_variant_chance_multiplier)
+		elif config.variant_policy != null and act_config.variant_chance_multiplier != 1.0:
+			config.variant_policy = _scaled_variant_policy(config.variant_policy, act_config.variant_chance_multiplier)
+	elif is_elite:
+		config.base_hp = max(1, int(round(float(config.base_hp) * act_config.elite_hp_multiplier)))
+	if not is_boss and config.variant_policy != null and act_config.variant_chance_multiplier != 1.0:
+		config.variant_policy = _scaled_variant_policy(config.variant_policy, act_config.variant_chance_multiplier)
