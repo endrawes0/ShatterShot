@@ -9,8 +9,8 @@ const EXPAND: int = Control.SIZE_EXPAND_FILL
 var manager: EncounterManager = EncounterManager.new()
 var level: EncounterConfig
 var grid: Grid = Grid.new()
-var history: Array[EncounterConfig] = []
-var future: Array[EncounterConfig] = []
+var history: Array[Dictionary] = []
+var future: Array[Dictionary] = []
 var brush: Dictionary = {"hp": 1}
 var dirty: bool = false
 var source: OptionButton
@@ -66,6 +66,9 @@ func _preview(path: String) -> void:
 		push_error("Cannot preview this level")
 		get_tree().quit(1)
 		return
+	if path.begins_with("user://preview_") and path.get_base_dir() == "user://":
+		DirAccess.remove_absolute(path)
+	get_window().title = "ShatterShot  /  Playtest"
 	App.start_practice(board.encounter_kind, board.act, board.pattern_id, board.level_floor)
 	App.run_instance.practice_board = board
 
@@ -230,11 +233,15 @@ func _build_ui() -> void:
 	for check: CheckBox in [cursed, core]:
 		check.toggled.connect(_edit_block)
 	badge.item_selected.connect(_edit_block)
-	status = _label(stack, "", MINT)
+	status = _label(stack, "", Color.WHITE)
+	status.clip_text = true
+
+func _snapshot() -> Dictionary:
+	return {"board": level.duplicate(true), "filename": filename.text}
 
 func _record() -> void:
 	if level != null:
-		history.append(level.duplicate(true))
+		history.append(_snapshot())
 		if history.size() > 80:
 			history.pop_front()
 	future.clear()
@@ -242,16 +249,21 @@ func _record() -> void:
 
 func _undo() -> void:
 	if not history.is_empty():
-		future.append(level)
-		_restore(history.pop_back())
+		future.append(_snapshot())
+		_recall(history.pop_back())
 
 func _redo() -> void:
 	if not future.is_empty():
-		history.append(level)
-		_restore(future.pop_back())
+		history.append(_snapshot())
+		_recall(future.pop_back())
+
+func _recall(snapshot: Dictionary) -> void:
+	filename.text = snapshot.filename
+	_restore(snapshot.board)
 
 func _restore(board: EncounterConfig) -> void:
 	level = board
+	brush = {"hp": 1}
 	dirty = true
 	grid.selected = Grid.NONE
 	rows.value = level.rows
@@ -267,6 +279,7 @@ func _generate() -> void:
 	_restore(Level.generate(manager, pattern, int(act.value), int(level_floor.value)))
 	filename.text = pattern + "_copy"
 	dirty = not history.is_empty()
+	_refresh()
 
 func _change_kind(index: int) -> void:
 	_record()
@@ -419,9 +432,14 @@ func _write(path: String) -> void:
 
 func _play() -> void:
 	if not _valid(): return
-	var path: String = "user://preview_%d.tres" % OS.get_process_id()
+	var path: String = "user://preview_%d_%d.tres" % [OS.get_process_id(), Time.get_ticks_usec()]
 	if ResourceSaver.save(level, path) != OK:
 		_message("Could not write preview.", true)
 		return
-	var pid: int = OS.create_instance(["--path", ProjectSettings.globalize_path("res://"), "--windowed", "res://tools/level_editor/Editor.tscn", "--", "preview", path])
+	var args: PackedStringArray = ["--path", ProjectSettings.globalize_path("res://"), "--windowed"]
+	# Keep WSLg on the same display and rendering backend as the editor.
+	if OS.has_feature("linux"):
+		args.append_array(["--display-driver", DisplayServer.get_name().to_lower(), "--rendering-method", RenderingServer.get_current_rendering_method()])
+	args.append_array(["--audio-driver", "Dummy", "res://tools/level_editor/Editor.tscn", "--", "preview", path])
+	var pid: int = OS.create_instance(args)
 	_message("Opening practice window…" if pid > 0 else "Could not start practice.", pid <= 0)
