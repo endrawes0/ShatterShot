@@ -149,11 +149,11 @@ func _build_bricks(config: EncounterConfig, on_brick_destroyed: Callable, on_bri
 		var color: Color = Color(0.85, 0.2, 0.2) if data.get("is_armor_core", false) else _row_color(cell.x)
 		_spawn_brick(cell.x, cell.y, config.rows, config.cols, data.hp, color, data, on_brick_destroyed, on_brick_damaged)
 
-func roll_cells(config: EncounterConfig) -> Dictionary[Vector2i, Dictionary]:
+func roll_cells(config: EncounterConfig, random_traits: bool = true) -> Dictionary[Vector2i, Dictionary]:
 	var result: Dictionary[Vector2i, Dictionary] = {}
 	var policy: VariantPolicy = config.variant_policy if config.variant_policy != null else normal_variant_policy
 	for cell: Vector2i in _get_layout_cells(config.rows, config.cols, config.pattern_id):
-		var data: Dictionary = _apply_cell_variants(cell.x, cell.y, config, policy.roll_variants(rng))
+		var data: Dictionary = _apply_cell_variants(cell.x, cell.y, config, policy.roll_variants(rng) if random_traits else {})
 		data.hp = config.base_hp + int(cell.x / 2.0)
 		result[cell] = data
 	return result

@@ -21,6 +21,8 @@ static func key(board: EncounterConfig) -> String:
 static func read(board: EncounterConfig, folder: String) -> Error:
 	var path: String = folder.path_join(key(board))
 	if not FileAccess.file_exists(path):
+		if OS.has_feature("editor"):
+			return ERR_FILE_NOT_FOUND
 		path = DIRECTORY.path_join(key(board))
 		if not FileAccess.file_exists(path):
 			return ERR_FILE_NOT_FOUND
@@ -40,6 +42,15 @@ static func read(board: EncounterConfig, folder: String) -> Error:
 	for field: String in FIELDS:
 		if field != "cells" and typeof(file.get_value("board", field)) != typeof(board.get(field)):
 			return ERR_FILE_CORRUPT
+	var rows: int = file.get_value("board", "rows")
+	var cols: int = file.get_value("board", "cols")
+	if rows < 1 or rows > 10 or cols < 1 or cols > 12:
+		return ERR_FILE_CORRUPT
+	for cell: Vector2i in cells:
+		if cell.x < 0 or cell.y < 0 or cell.x >= rows or cell.y >= cols or cells[cell].hp < 1:
+			return ERR_FILE_CORRUPT
+	# The generated template is shallow-duplicated and shares its empty dictionary.
+	board.cells = {}
 	board.cells.assign(cells)
 	for field: String in FIELDS:
 		if field != "cells":

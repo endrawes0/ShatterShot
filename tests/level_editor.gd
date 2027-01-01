@@ -17,10 +17,24 @@ func _run() -> void:
 	var model: Script = load("res://tools/level_editor/Level.gd")
 	var manager: Node = editor.manager
 	var app: Node = root.get_node("App")
+	manager.campaign_directory = "user://campaign-test-%d" % OS.get_process_id()
+	editor._open_campaign()
+	_check(editor.level.pattern_id == "stagger", "Open the real first combat layout")
+	editor.kind.select(2)
+	editor._open_campaign()
+	_check(editor.level.pattern_id == "boss_act1", "Open Warden")
+	editor.act.value = 3
+	_check(editor.level.pattern_id == "boss_act3", "Open Crown")
+	editor.kind.select(0)
+	editor._open_campaign()
+	editor.act.value = 1
+	editor.level_floor.value = 1
+	_check(editor.level.level_floor == 1 and editor.level.act == 1, "Return to opening combat")
 	for pattern: String in manager.pattern_registry._patterns:
 		for level_floor: int in [1, 3, 5]:
 			var act: int = int(pattern.right(1)) if pattern.begins_with("boss") else 2
-			var config: EncounterConfig = model.generate(manager, pattern, act, level_floor)
+			var kind: String = "boss" if pattern.begins_with("boss") else ("elite" if pattern.begins_with("elite") else "combat")
+			var config: EncounterConfig = model.open_campaign(manager, act, level_floor, kind, pattern)
 			_check(model.validate(config) == "", "Invalid preset " + pattern)
 			_check(config.descend == config.is_boss, "Default descent " + pattern)
 			_check(ResourceSaver.save(config, "user://fixture.tres") == OK, "Write " + pattern)
@@ -40,12 +54,28 @@ func _run() -> void:
 	_check(editor.level.cells.size() == 2, "Undo")
 	editor._redo()
 	_check(editor.level.cells.size() == 1, "Redo")
-	editor.filename.text = "sample"
 	editor._save()
 	editor._clear()
-	editor._open()
+	editor._open_campaign()
+	_check(editor.dialog.visible, "Protect unsaved changes")
+	editor.dialog.hide()
+	editor.dialog.confirmed.emit()
 	_check(editor.level.cells.size() == 1, "Reopen")
-	editor._preview("user://levels/sample.tres")
+	_check(editor.level.cells[Vector2i.ZERO].hp == 17, "Campaign changes persisted")
+	app.start_new_run(4271)
+	await process_frame
+	await process_frame
+	var run: Node = app.run_instance
+	run.encounter_manager.campaign_directory = manager.campaign_directory
+	run.map_buttons.get_child(0).pressed.emit()
+	await process_frame
+	_check(not run.practice_mode and run.descend_on_miss, "Real campaign uses edited rule")
+	_check(run.encounter_manager.bricks.size() == 1 and run.encounter_manager.bricks[0].hp == 17, "Real campaign uses edited cells")
+	_check(manager.campaign_board(2, "combat", run.active_act_config).cells.is_empty(), "Other fights unchanged")
+	app._dispose_run()
+	await process_frame
+	ResourceSaver.save(editor.level, "user://fixture.tres")
+	editor._preview("user://fixture.tres")
 	await process_frame
 	await process_frame
 	var game: Node = app.run_instance

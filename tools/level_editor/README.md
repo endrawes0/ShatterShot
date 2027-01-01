@@ -2,9 +2,13 @@
 
 Launch the editor from the project root with `./level-editor.sh` or `level-editor.cmd`. It runs in its own Godot 4.5.1 process. On Windows, set `GODOT_BIN` to the path of the Godot executable if `godot` is unavailable on PATH.
 
-## Start a level
+## Edit a campaign level
 
-Choose a **Source layout**, act and floor, then click **Load layout**. The game generates the same 17 layouts available in Practice. Combat floors 1–2 use the early template, 3–4 use the middle template and 5 onward use the late template. Selecting a boss layout sets its usual act. Loading again rerolls random attributes. **Clear board** gives you a blank grid with the current rules.
+Choose the **Act**, room type and **Fight**. The editor opens that campaign board immediately. The heading shows where **Save campaign** writes. Each act has a single boss entry.
+
+Fight numbers count battles across the run, including elite and boss fights. Visiting a shop or resting leaves the count unchanged. For example, the opening board is **Act 1 / Combat / Fight 1**. Editing a combat board leaves the elite board for the same number untouched. Different map routes can lead to the same fight.
+
+Use **Replace layout** to rebuild the selected campaign level from one of the 17 patterns. This resets the board and its rules. **Clear board** keeps the rules and removes all blocks. **Reload from campaign** reads the last saved version.
 
 Change rows and columns and press **Resize board**. Shrinking removes cells outside the new bounds. Undo restores them.
 
@@ -12,13 +16,14 @@ Change rows and columns and press **Resize board**. Shrinking removes cells outs
 
 - **Select** a block to change it immediately and copy its properties to the brush. Click an empty cell to place a copy.
 - **Paint** by dragging across cells. **Erase** or right-drag to remove blocks. Undo and Redo work on whole strokes.
+- **Roll traits in campaign** keeps the original random shield, regeneration and curse chances. Editing one of those traits switches the block to fixed settings. Changing HP alone preserves random rolls.
 - Set hit points, regeneration per lost ball, curse and shielded sides. A regeneration value of zero disables healing.
 - Choose **Fuse** for an exploding block, **Relay** for a reinforcement, or a matching link number for two blocks that share damage. Leave row 2, column 2 empty for the relay. Each level can have one relay and three linked pairs.
 - Set **Group** to the same number on a locked core and its guards. Destroying all the guards unlocks that group's cores. Use −1 for an independent block.
 
 ## Change board rules
 
-Combat, Elite and Boss select the practice room type. **Descend on ball loss** moves the formation one row per missed ball until it reaches the safe limit above the paddle. Regeneration and reinforcements work independently of descent. **Speed boost** changes launch speed.
+**Descend on ball loss** moves the formation one row per missed ball until it reaches the safe limit above the paddle. Regeneration and reinforcements work independently of descent. **Speed boost** can use the original chance or be forced on or off.
 
 Changing the board rule resets block specials. Fuse, Conduit and Reserves place initial specials on the current blocks. Adjust them individually afterward.
 
@@ -37,12 +42,14 @@ Crosswind, Leviathan and Crown use the block special slot during play. The statu
 
 ## Save and play
 
-Enter a name and click **Save**. The status line shows the file path. **Saved levels → Open level** restores the exact blocks and rules. Use another name to keep both versions. The editor stores Godot resources under `user://levels/` in ShatterShot's local data directory. Only use trusted project resources.
+**Save campaign** writes the selected fight directly to `data/campaign/` in the project. Saving it again updates the same file. The game reads it when entering that encounter. Untouched fights use their procedural defaults. Include these files in version control to ship the edits in new exports.
 
-**Playtest** opens the current board in a separate, silent Practice window. Unsaved edits are included. Close the practice window to return to editing. Saved levels stay separate from campaign selection and the released game's files.
+**Run campaign** opens the updated game's main menu. Start or resume a run there to see campaign changes. Previously released binaries lack the campaign reader. **Playtest** launches a single practice fight with your current edits, including unsaved changes.
 
 ## Native Windows build and pointer visibility
 
-From a Linux or WSL checkout with Godot 4.5.1 and its export templates installed, run `tools/level_editor/build-windows.sh arm64` for Windows on ARM or `tools/level_editor/build-windows.sh x86_64` for Intel and AMD PCs. The script stages the editor separately so the game keeps its normal startup scene. Copy **both** files from `builds/level-editor-<architecture>/` into one Windows folder and launch `ShatterShotEditor.exe`. This build runs without a Godot installation on Windows.
+From a Linux or WSL checkout with Godot 4.5.1 and its export templates installed, run `tools/level_editor/build-windows.sh arm64` for Windows on ARM or `tools/level_editor/build-windows.sh x86_64` for Intel and AMD PCs. The script stages the editor separately so the game keeps its normal startup scene. Copy the executable and its PCK from `builds/level-editor-<architecture>/` into one Windows folder and launch `ShatterShotEditor.exe`. This build runs without a Godot installation on Windows.
 
-Press **F8** to toggle a high-contrast ring around the mouse pointer. It starts enabled in WSL. The Windows and WSL versions have separate local libraries. Copy trusted level files between their respective `user://levels/` folders to share edits.
+WSL builds also create `campaign-root.txt`. Keep it beside the executable to edit the source checkout. It contains the absolute Windows path of the project root. Without this file, the Windows editor and its Run campaign window use `data/campaign/` beside the executable, falling back to packaged levels.
+
+Press **F8** to toggle a high-contrast ring around the mouse pointer. It starts enabled in WSL.

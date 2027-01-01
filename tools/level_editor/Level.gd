@@ -6,18 +6,21 @@ const RULES: Dictionary = {
 }
 const SIDES: Array[String] = ["left", "top", "right", "bottom"]
 const BADGES: Array[String] = ["", "Fuse", "Relay", "1", "2", "3"]
-const DIRECTORY: String = "user://levels"
 
-static func generate(manager: EncounterManager, pattern: String, act: int, level_floor: int) -> EncounterConfig:
-	var boss: bool = pattern.begins_with("boss_")
-	var elite: bool = pattern.begins_with("elite_")
-	var config: EncounterConfig = manager.build_config_from_floor(level_floor, elite, boss)
-	manager.apply_act(config, elite, boss, load("res://data/act_configs/act_%d.tres" % act))
-	config.act = act
-	config.level_floor = level_floor
-	config.pattern_id = pattern
-	config.cells = manager.roll_cells(config)
-	config.descend = boss
+
+static func open_campaign(manager: EncounterManager, act: int, level_floor: int, kind: String, pattern: String = "") -> EncounterConfig:
+	var act_config: ActConfig = load("res://data/act_configs/act_%d.tres" % act)
+	var config: EncounterConfig = manager.campaign_board(level_floor, kind, act_config, pattern != "")
+	if not config.cells.is_empty():
+		return config
+	if pattern != "":
+		config.pattern_id = pattern
+	config.roll_speed = not config.is_boss
+	config.descend = config.is_boss
+	# Show structural attributes only. The campaign rolls random traits on spawn.
+	config.cells = manager.roll_cells(config, false)
+	for block: Dictionary in config.cells.values():
+		block.roll_variants = true
 	set_rule(config, config.board_rule())
 	return config
 

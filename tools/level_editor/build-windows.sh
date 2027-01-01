@@ -21,3 +21,7 @@ sed -e 's|exclude_filter="tools/\*,tests/\*"|exclude_filter="tests/*"|' \
     export_presets.cfg > "$stage/export_presets.cfg"
 "$godot" --headless --path "$stage" --import
 "$godot" --headless --path "$stage" --export-release Windows "$out/ShatterShotEditor.exe"
+# A locally built WSL editor writes campaign data into this checkout.
+if [[ -n "${WSL_DISTRO_NAME:-}" ]]; then
+  wslpath -m "$PWD" > "$out/campaign-root.txt"
+fi
