@@ -8,6 +8,8 @@ trap 'rm -rf "$work"' EXIT
 export XDG_DATA_HOME="$work/user"
 mkdir "$work/game"
 cp -R assets data scenes scripts themes project.godot export_presets.cfg "$work/game"
+mkdir "$work/game/tools"
+cp -R tools/level_editor "$work/game/tools/"
 cd "$work/game"
 
 check() {
@@ -26,11 +28,12 @@ check '' --import
 check 'Scene validation OK' --script res://scripts/validate_scenes.gd
 check 'Popup tests OK' --fixed-fps 60 --script "$root/tests/popups.gd"
 check 'Music tests OK' --script "$root/tests/music.gd"
-for suite in gameplay cards encounters save journey pilot; do
+for suite in gameplay cards encounters level_editor save journey pilot; do
   case "$suite" in
     gameplay) marker="Regression" ;;
     cards) marker="Card" ;;
     encounters) marker="Encounter" ;;
+    level_editor) marker="Level editor" ;;
     save) marker="Save" ;;
     journey) marker="Journey" ;;
     pilot) marker="Pilot" ;;
