@@ -42,6 +42,19 @@ for suite in gameplay cards encounters level_editor save journey pilot; do
 done
 check 'Quit requested with a paused run' --script "$root/tests/quit.gd"
 check 'Quit requested with a paused run' --script "$root/tests/quit.gd" -- window
+# Use a known fixture in the isolated export project, leaving checkout data alone.
+mkdir -p data/campaign
+cat > data/campaign/act_1_combat_01.cfg <<'EOF'
+[board]
+pattern_id="grid"
+rows=1
+cols=1
+behavior="plain"
+descend=true
+roll_speed=false
+speed_boost=false
+cells={Vector2i(0, 0): {"hp": 37}}
+EOF
 for preset in Linux Windows macOS; do
   pack="$work/$preset.pck"
   check '' --export-pack "$preset" "$pack"
