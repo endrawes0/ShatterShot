@@ -87,8 +87,7 @@ func _preview(path: String) -> void:
 	if path.begins_with("user://preview_") and path.get_base_dir() == "user://":
 		DirAccess.remove_absolute(path)
 	get_window().title = "ShatterShot  /  Playtest"
-	App.start_practice(board.encounter_kind, board.act, board.pattern_id, board.level_floor)
-	App.run_instance.practice_board = board
+	App.start_practice(board.encounter_kind, board.act, board.pattern_id, board.level_floor, board)
 
 func _confirm_close() -> void:
 	if dirty:

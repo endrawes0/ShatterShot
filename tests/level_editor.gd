@@ -110,6 +110,12 @@ func _run() -> void:
 	var brick: Node = game.encounter_manager.bricks.front()
 	_check(game.practice_mode and game.descend_on_miss and not game.current_is_boss, "Custom descent")
 	_check(brick.hp == 17 and brick.is_cursed and brick.is_shielded(Vector2.LEFT), "Block attributes")
+	game._restart_run_same_seed()
+	await process_frame
+	await process_frame
+	game = app.run_instance
+	brick = game.encounter_manager.bricks.front()
+	_check(game.encounter_manager.bricks.size() == 1 and brick.hp == 17 and game.descend_on_miss, "Restart retains the playtest board")
 	var before: float = brick.position.y
 	game.combat.reserve = 1
 	game._transition_event("launch_volley")

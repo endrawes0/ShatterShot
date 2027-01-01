@@ -698,7 +698,7 @@ func _start_run() -> void:
 
 func _restart_run_same_seed() -> void:
 	if practice_mode:
-		App.start_practice(_practice_room_type, _practice_act_index, _practice_layout_id, _practice_floor_index)
+		App.start_practice(_practice_room_type, _practice_act_index, _practice_layout_id, _practice_floor_index, practice_board)
 	else:
 		App.start_new_run(run_seed, run.difficulty)
 
