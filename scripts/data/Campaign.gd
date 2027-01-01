@@ -58,11 +58,15 @@ static func read(board: EncounterConfig, folder: String) -> Error:
 		candidate.speed_boost = file.get_value("board", "speed_boost")
 	if validate(candidate) != "":
 		return ERR_FILE_CORRUPT
-	for field: String in FIELDS:
-		board.set(field, candidate.get(field))
-	if not board.roll_speed:
-		board.speed_boost = candidate.speed_boost
+	apply_layout(board, candidate)
 	return OK
+
+# Transfer the editable settings while retaining the destination encounter and roll policy.
+static func apply_layout(board: EncounterConfig, source: EncounterConfig) -> void:
+	for field: String in FIELDS:
+		board.set(field, source.get(field))
+	if not board.roll_speed:
+		board.speed_boost = source.speed_boost
 
 static func write(board: EncounterConfig, folder: String) -> Error:
 	var error: Error = DirAccess.make_dir_recursive_absolute(folder)

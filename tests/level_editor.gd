@@ -19,6 +19,41 @@ func _shortcut(key: Key, shift: bool = false) -> void:
 	event.shift_pressed = shift
 	root.push_input(event)
 
+func _clipboard(editor: Node) -> void:
+	_check(editor.copy_paste.text == "Copy level" and editor.clear_clipboard.disabled, "Clipboard starts empty")
+	editor.copy_paste.pressed.emit()
+	editor.clear_clipboard.pressed.emit()
+	_check(editor.copy_paste.text == "Copy level" and editor.clear_clipboard.disabled, "Clear resets clipboard")
+	_check(not editor.dirty and editor.undo.disabled, "Copy and clear leave board history unchanged")
+
+	editor._load_target(3, 24, "boss")
+	editor._touch(Vector2i.ZERO, false, true)
+	editor.hp.value = 87
+	editor.boost.item_selected.emit(1)
+	var original: EncounterConfig = editor.level.duplicate(true)
+	editor.copy_paste.pressed.emit()
+	editor.hp.value = 88
+	editor.act.value = 1
+	editor.dialog.hide()
+	editor.dialog.confirmed.emit()
+	editor.kind.select(0)
+	editor._open_campaign()
+	editor.level_floor.value = 1
+	var destination: EncounterConfig = editor.level.duplicate(true)
+	_check(editor.copy_paste.text == "Paste level" and not editor.clear_clipboard.disabled, "Clipboard survives navigation")
+	editor.copy_paste.pressed.emit()
+	_check(editor.level.act == 1 and editor.level.level_floor == 1 and editor.level.encounter_kind == "combat" and not editor.level.is_boss, "Paste preserves destination")
+	for field: String in editor.manager.Campaign.FIELDS:
+		_check(editor.level.get(field) == original.get(field), "Paste snapshot of " + field)
+	_check(not editor.level.speed_boost and editor.dirty, "Fixed speed and unsaved edits transfer")
+	_check(editor.copy_paste.text == "Copy level" and editor.clear_clipboard.disabled, "Paste consumes clipboard")
+	editor._undo()
+	_check(editor.level.cells == destination.cells and not editor.dirty and editor.undo.disabled, "Undo paste in one step")
+	editor._redo()
+	_check(editor.level.cells == original.cells and editor.dirty, "Redo restores the pasted board")
+	editor._undo()
+	editor._open_campaign()
+
 func _run() -> void:
 	var editor: Node = load("res://tools/level_editor/Editor.tscn").instantiate()
 	root.add_child(editor)
@@ -28,6 +63,7 @@ func _run() -> void:
 	var app: Node = root.get_node("App")
 	manager.campaign_directory = "user://campaign-test-%d" % OS.get_process_id()
 	editor._open_campaign()
+	_clipboard(editor)
 	_check(editor.level.pattern_id == "stagger", "Open the real first combat layout")
 	editor.kind.select(2)
 	editor._open_campaign()

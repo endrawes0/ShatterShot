@@ -41,6 +41,10 @@ var location: Label
 var status: Label
 var undo: Button
 var redo: Button
+var clipboard: EncounterConfig
+var copy_paste: Button
+var clear_clipboard: Button
+var clipboard_source: Label
 var dialog: ConfirmationDialog
 var pending: Callable
 
@@ -216,6 +220,11 @@ func _build_ui() -> void:
 	mode = _choice(toolbar, ["Select", "Paint", "Erase"])
 	_label(toolbar, "Right-click to erase   ·   F8 cursor").size_flags_horizontal = EXPAND
 	_button(toolbar, "Clear board", _clear)
+	var transfers: HBoxContainer = _row(center)
+	copy_paste = _button(transfers, "Copy level", _copy_or_paste)
+	clear_clipboard = _button(transfers, "Clear clipboard", _clear_clipboard)
+	clipboard_source = _label(transfers, "", MINT)
+	_clear_clipboard()
 	grid.size_flags_vertical = EXPAND
 	center.add_child(grid)
 	grid.touched.connect(_touch)
@@ -336,6 +345,24 @@ func _load_target(number: int, fight: int, room: String) -> void:
 	future.clear()
 	saved_board = Level.open_campaign(manager, number, fight, room)
 	_restore(saved_board.duplicate(true))
+
+func _clear_clipboard() -> void:
+	clipboard = null
+	copy_paste.text = "Copy level"
+	clear_clipboard.disabled = true
+	clipboard_source.text = ""
+
+func _copy_or_paste() -> void:
+	if clipboard == null:
+		clipboard = level.duplicate(true)
+		copy_paste.text = "Paste level"
+		clear_clipboard.disabled = false
+		clipboard_source.text = "From   " + target.text
+		return
+	_record()
+	Campaign.apply_layout(level, clipboard)
+	_clear_clipboard()
+	_restore(level)
 
 func _generate() -> void:
 	var pattern: String = manager.pattern_registry._patterns.keys()[source.selected]
