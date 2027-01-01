@@ -10,6 +10,15 @@ func _check(valid: bool, message: String) -> void:
 		failures += 1
 		push_error(message)
 
+func _shortcut(key: Key, shift: bool = false) -> void:
+	var event: InputEventKey = InputEventKey.new()
+	event.keycode = key
+	event.pressed = true
+	event.ctrl_pressed = not OS.has_feature("macos")
+	event.meta_pressed = OS.has_feature("macos")
+	event.shift_pressed = shift
+	root.push_input(event)
+
 func _run() -> void:
 	var editor: Node = load("res://tools/level_editor/Editor.tscn").instantiate()
 	root.add_child(editor)
@@ -40,8 +49,23 @@ func _run() -> void:
 			_check(ResourceSaver.save(config, "user://fixture.tres") == OK, "Write " + pattern)
 			var copy: EncounterConfig = ResourceLoader.load("user://fixture.tres", "", ResourceLoader.CACHE_MODE_IGNORE)
 			_check(config.cells == copy.cells, "Round trip " + pattern)
+	_check(editor.undo.disabled and editor.redo.disabled, "Fight changes reset edit history")
 	editor._clear()
+	editor.mode.selected = 1
 	editor._touch(Vector2i.ZERO, false, true)
+	editor._touch(Vector2i.ONE, false, false)
+	_shortcut(KEY_Z)
+	_check(editor.level.cells.is_empty(), "Keyboard undo reverts a whole paint stroke")
+	editor._touch(Vector2i.ONE, true, true)
+	_shortcut(KEY_Y)
+	_check(editor.level.cells.size() == 2, "Empty erases preserve keyboard redo")
+	_shortcut(KEY_Z)
+	_shortcut(KEY_Z, true)
+	_check(editor.level.cells.size() == 2, "Shift Z redo")
+	_shortcut(KEY_Z)
+	editor.mode.selected = 0
+	editor._touch(Vector2i.ZERO, false, true)
+	_check(editor.redo.disabled, "New edits invalidate redo")
 	editor.hp.value = 17
 	editor.regen.value = 2
 	editor.cursed.button_pressed = true
@@ -56,6 +80,10 @@ func _run() -> void:
 	_check(editor.level.cells.size() == 1, "Redo")
 	editor._save()
 	editor._clear()
+	_shortcut(KEY_Z)
+	_check(not editor.dirty and editor.level.cells.size() == 1, "Undo to save point")
+	_shortcut(KEY_Y)
+	_check(editor.dirty and editor.level.cells.is_empty(), "Redo past save point")
 	editor._open_campaign()
 	_check(editor.dialog.visible, "Protect unsaved changes")
 	editor.dialog.hide()

@@ -15,7 +15,7 @@ Change rows and columns and press **Resize board**. Shrinking removes cells outs
 ## Edit blocks
 
 - **Select** a block to change it immediately and copy its properties to the brush. Click an empty cell to place a copy.
-- **Paint** by dragging across cells. **Erase** or right-drag to remove blocks. Undo and Redo work on whole strokes.
+- **Paint** by dragging across cells. **Erase** or right-drag to remove blocks. Use **Ctrl+Z** to undo a stroke and **Ctrl+Y** or **Ctrl+Shift+Z** to redo it. Use Command on macOS. History resets when you reload or switch fights.
 - **Roll traits in campaign** keeps the original random shield, regeneration and curse chances. Editing one of those traits switches the block to fixed settings. Changing HP alone preserves random rolls.
 - Set hit points, regeneration per lost ball, curse and shielded sides. A regeneration value of zero disables healing.
 - Choose **Fuse** for an exploding block, **Relay** for a reinforcement, or a matching link number for two blocks that share damage. Leave row 2, column 2 empty for the relay. Each level can have one relay and three linked pairs.

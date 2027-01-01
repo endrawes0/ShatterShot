@@ -13,7 +13,9 @@ var grid: Grid
 var history: Array[EncounterConfig] = []
 var future: Array[EncounterConfig] = []
 var brush: Dictionary = {"hp": 1}
+var saved_board: EncounterConfig
 var dirty: bool = false
+var stroke_recorded: bool = false
 var source: OptionButton
 var target: Label
 var random_traits: CheckBox
@@ -166,6 +168,9 @@ func _build_ui() -> void:
 	_label(bar, " /  Level editor", Color.WHITE, 20).size_flags_horizontal = EXPAND
 	undo = _button(bar, "Undo", _undo)
 	redo = _button(bar, "Redo", _redo)
+	var modifier: String = "Cmd" if OS.has_feature("macos") else "Ctrl"
+	undo.tooltip_text = modifier + "+Z"
+	redo.tooltip_text = modifier + "+Y or " + modifier + "+Shift+Z"
 	target = _label(bar, "", MINT, 15)
 	_button(bar, "Save campaign", _save)
 	_button(bar, "Run campaign", _run_campaign)
@@ -250,6 +255,19 @@ func _build_ui() -> void:
 	status = _label(stack, "", Color.WHITE)
 	status.clip_text = true
 
+func _shortcut_input(event: InputEvent) -> void:
+	if level == null or dialog.visible or not event is InputEventKey:
+		return
+	if not event.pressed or event.echo or event.alt_pressed or not event.is_command_or_control_pressed():
+		return
+	if event.keycode == KEY_Z and not event.shift_pressed:
+		_undo()
+	elif event.keycode == KEY_Y or (event.keycode == KEY_Z and event.shift_pressed):
+		_redo()
+	else:
+		return
+	get_viewport().set_input_as_handled()
+
 func _record() -> void:
 	if level != null:
 		history.append(level.duplicate(true))
@@ -270,9 +288,14 @@ func _redo() -> void:
 
 func _restore(board: EncounterConfig) -> void:
 	level = board
+	grid.dragging = false
 	brush = {"hp": 1}
-	dirty = true
 	grid.selected = Grid.NONE
+	dirty = level.speed_boost != saved_board.speed_boost
+	for field: String in Campaign.FIELDS:
+		if level.get(field) != saved_board.get(field):
+			dirty = true
+			break
 	rows.value = level.rows
 	cols.value = level.cols
 	_select_target(level.act, level.level_floor, level.encounter_kind)
@@ -310,10 +333,10 @@ func _open_campaign(_index: Variant = null) -> void:
 		load_target.call()
 
 func _load_target(number: int, fight: int, room: String) -> void:
-	_record()
-	_restore(Level.open_campaign(manager, number, fight, room))
-	dirty = false
-	_refresh()
+	history.clear()
+	future.clear()
+	saved_board = Level.open_campaign(manager, number, fight, room)
+	_restore(saved_board.duplicate(true))
 
 func _generate() -> void:
 	var pattern: String = manager.pattern_registry._patterns.keys()[source.selected]
@@ -326,12 +349,14 @@ func _change_rule(index: int) -> void:
 	_refresh()
 
 func _clear() -> void:
+	if level.cells.is_empty(): return
 	_record()
 	level.cells.clear()
 	grid.selected = Grid.NONE
 	_refresh()
 
 func _resize_board() -> void:
+	if level.rows == int(rows.value) and level.cols == int(cols.value): return
 	_record()
 	level.rows = int(rows.value)
 	level.cols = int(cols.value)
@@ -346,17 +371,24 @@ func _remove() -> void:
 		_touch(grid.selected, true, true)
 
 func _touch(cell: Vector2i, erase: bool, first: bool) -> void:
-	if not first and mode.selected == 0 and not erase:
+	if first:
+		stroke_recorded = false
+	elif mode.selected == 0 and not erase:
 		return
-	if erase or mode.selected == 2:
-		if first: _record()
-		level.cells.erase(cell)
-		grid.selected = Grid.NONE
-	else:
-		if mode.selected == 1 or not level.cells.has(cell):
-			if first: _record()
+	var removing: bool = erase or mode.selected == 2
+	var exists: bool = level.cells.has(cell)
+	if removing and not exists:
+		return
+	if removing or not exists or (mode.selected == 1 and level.cells[cell] != brush):
+		if not stroke_recorded:
+			_record()
+			stroke_recorded = true
+		if removing:
+			level.cells.erase(cell)
+		else:
 			level.cells[cell] = brush.duplicate(true)
-		grid.selected = cell
+	grid.selected = Grid.NONE if removing else cell
+	if not removing:
 		brush = level.cells[cell].duplicate(true)
 	_refresh()
 
@@ -431,6 +463,7 @@ func _save() -> void:
 	if error != OK:
 		_message("Campaign save failed: " + error_string(error), true)
 		return
+	saved_board = level.duplicate(true)
 	dirty = false
 	_message("Saved campaign   /   " + manager.campaign_directory.path_join(Campaign.key(level)))
 
