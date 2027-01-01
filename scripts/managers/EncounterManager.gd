@@ -4,6 +4,9 @@ class_name EncounterManager
 const ENCOUNTER_CONFIG_SCRIPT := preload("res://scripts/data/EncounterConfig.gd")
 const VARIANT_POLICY_SCRIPT := preload("res://scripts/data/VariantPolicy.gd")
 
+const Campaign = preload("res://scripts/data/Campaign.gd")
+var campaign_directory: String = Campaign.directory()
+
 signal encounter_started(config: EncounterConfig)
 
 var board: EncounterBoard
@@ -77,6 +80,19 @@ func build_config_from_floor(floor_index: int, is_elite: bool, is_boss: bool) ->
 		return _build_fallback_config(floor_index, is_elite, is_boss)
 	return _materialize_config(base_config, floor_index, is_elite, is_boss)
 
+func campaign_board(floor_index: int, kind: String, act_config: ActConfig, original: bool = false) -> EncounterConfig:
+	var elite: bool = kind == "elite"
+	var boss: bool = kind == "boss"
+	var config: EncounterConfig = build_config_from_floor(floor_index, elite, boss)
+	apply_act(config, elite, boss, act_config)
+	config.act = act_config.act_index
+	config.level_floor = floor_index
+	if not original:
+		var error: Error = Campaign.read(config, campaign_directory)
+		if error != OK and error != ERR_FILE_NOT_FOUND:
+			push_warning("Invalid campaign level %s. Using generated board." % Campaign.key(config))
+	return config
+
 func start_encounter(config: EncounterConfig, on_brick_destroyed: Callable, on_brick_damaged: Callable) -> void:
 	clear_bricks()
 	_shards = BrickShards.new()
@@ -127,6 +143,9 @@ func _build_bricks(config: EncounterConfig, on_brick_destroyed: Callable, on_bri
 	var cells: Dictionary = config.cells if not config.cells.is_empty() else roll_cells(config)
 	for cell: Vector2i in cells:
 		var data: Dictionary = cells[cell]
+		if data.get("roll_variants", false):
+			data = data.duplicate()
+			data.merge(config.variant_policy.roll_variants(rng), true)
 		var color: Color = Color(0.85, 0.2, 0.2) if data.get("is_armor_core", false) else _row_color(cell.x)
 		_spawn_brick(cell.x, cell.y, config.rows, config.cols, data.hp, color, data, on_brick_destroyed, on_brick_damaged)
 

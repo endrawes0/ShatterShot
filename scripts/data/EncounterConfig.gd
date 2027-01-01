@@ -14,6 +14,7 @@ class_name EncounterConfig
 @export var pattern_id: String = "auto"
 @export var speed_boost_chance: float = 0.0
 @export var speed_boost: bool = false
+@export var roll_speed: bool = false
 @export var is_boss: bool = false
 @export var boss_core: bool = false
 @export var boss_core_hp_bonus: int = 2

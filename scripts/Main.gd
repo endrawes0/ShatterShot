@@ -1029,8 +1029,8 @@ func _begin_encounter(is_elite: bool, is_boss: bool) -> void:
 	encounter_music = "elite" if is_elite else "combat"
 	if is_boss:
 		encounter_music = "boss%d" % clampi(active_act_config.act_index, 1, 3)
-	var config := encounter_manager.build_config_from_floor(run.floor_index, is_elite, is_boss)
-	encounter_manager.apply_act(config, is_elite, is_boss, active_act_config)
+	var kind: String = "boss" if is_boss else ("elite" if is_elite else "combat")
+	var config: EncounterConfig = encounter_manager.campaign_board(run.floor_index, kind, active_act_config, practice_mode)
 	playfield.set_act(active_act_config.act_index)
 	if practice_mode and _practice_layout_id != "":
 		config.pattern_id = _practice_layout_id
