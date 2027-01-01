@@ -40,42 +40,42 @@ func setup(config: EncounterConfig, bricks: Array[Node], pitch: Vector2, margin:
 	_banner_center = Vector2(App.get_layout_size().x * 0.5, margin + pitch.y * config.rows + 46)
 	if bricks.is_empty():
 		return
-	if config.is_boss:
-		_pattern = config.pattern_id
-		match _pattern:
-			"boss_act1":
-				title = "THE WARDEN"
-				_set_rails()
-			"boss_act2":
-				title = "THE LEVIATHAN"
-				_enable_drift()
-			"boss_act3":
-				title = "THE CROWN"
-				_guards = _guard_count()
-				boss_status = "Phase I"
-	elif config.encounter_kind == "elite":
-		match config.pattern_id:
-			"elite_split_fortress":
-				title = "ELITE   /   CONDUIT"
-				_link_wings()
-			"elite_pinwheel":
-				title = "ELITE   /   CROSSWIND"
-				_enable_drift()
-			"elite_ring_pylons":
-				title = "ELITE   /   RESERVES"
-				# The ring leaves row one, column one free.
-				_reserve_cell = Vector2i(1, 1)
-				_relay = bricks[bricks.size() - 1] as Block
-				_relay.set_special(Block.Special.REINFORCEMENT)
-			_:
-				title = "ELITE   /   FUSE"
-				_place_fuses()
-	elif config.id == "combat_mid":
-		title = "FUSE"
-		_place_fuses()
-	elif config.id == "combat_late":
-		title = "CONDUIT"
-		_link_wings()
+	_pattern = config.board_rule()
+	var prefix: String = "ELITE   /   " if config.encounter_kind == "elite" else ""
+	match _pattern:
+		"boss_act1":
+			title = "THE WARDEN"
+			_set_rails()
+		"boss_act2":
+			title = "THE LEVIATHAN"
+			_enable_drift()
+		"boss_act3":
+			title = "THE CROWN"
+			_guards = _guard_count()
+			boss_status = "Phase I"
+		"drift":
+			title = prefix + "CROSSWIND"
+			_enable_drift()
+		"conduit", "reserves", "fuse":
+			title = prefix + _pattern.to_upper()
+	if _drift.is_empty():
+		var badges: Dictionary = EncounterConfig.badges(_pattern, bricks.size())
+		var pending: Dictionary = {}
+		var cells: Array = config.cells.values()
+		for i: int in bricks.size():
+			var badge: String = badges.get(i, "") if cells.is_empty() else cells[i].get("badge", "")
+			match badge:
+				"Fuse":
+					bricks[i].set_special(Block.Special.EXPLOSIVE)
+				"Relay":
+					_reserve_cell = Vector2i(1, 1)
+					_relay = bricks[i]
+					_relay.set_special(Block.Special.REINFORCEMENT)
+				"1", "2", "3":
+					if pending.has(badge):
+						_link(pending[badge], bricks[i], PAIRS[int(badge) - 1])
+					else:
+						pending[badge] = bricks[i]
 	queue_redraw()
 
 func set_in_flight(active: bool) -> void:
@@ -162,16 +162,6 @@ func _set_rails() -> void:
 		"EXPOSED" if next.is_empty() else "Shield " + next
 	]
 	queue_redraw()
-
-func _place_fuses() -> void:
-	for i: int in range(1, _bricks.size(), 5):
-		_bricks[i].set_special(Block.Special.EXPLOSIVE)
-
-func _link_wings() -> void:
-	var count: int = mini(PAIRS.size(), _bricks.size() / 2)
-	for i: int in count:
-		var index: int = floori(float(i) * _bricks.size() / (2 * count))
-		_link(_bricks[index], _bricks[_bricks.size() - 1 - index], PAIRS[i])
 
 func _link(a: Block, b: Block, tint: Color) -> void:
 	a.link = b

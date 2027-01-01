@@ -185,6 +185,8 @@ var paddle_speed_multiplier: float = 1.3
 
 var current_is_boss: bool = false
 var current_is_elite: bool = false
+var practice_board: EncounterConfig
+var descend_on_miss: bool = false
 var current_pattern: String = "grid"
 var encounter_speed_boost: bool = false
 var encounter_music: String = "combat"
@@ -406,36 +408,6 @@ func _apply_act_limits() -> void:
 		return
 	max_combat_floors = act_manager.get_max_combat_floors()
 	max_floors = act_manager.get_max_floors()
-
-func _scaled_variant_policy(policy: VariantPolicy, multiplier: float) -> VariantPolicy:
-	if policy == null:
-		return null
-	var scaled := policy.duplicate() as VariantPolicy
-	if scaled == null:
-		return policy
-	var scalar: float = max(0.0, multiplier)
-	scaled.shield_chance = clamp(policy.shield_chance * scalar, 0.0, 1.0)
-	scaled.regen_chance = clamp(policy.regen_chance * scalar, 0.0, 1.0)
-	scaled.curse_chance = clamp(policy.curse_chance * scalar, 0.0, 1.0)
-	return scaled
-
-func _apply_act_config_to_encounter(config: EncounterConfig, is_elite: bool, is_boss: bool, act_config: Resource) -> void:
-	if config == null or act_config == null:
-		return
-	if is_boss:
-		config.base_hp = max(1, int(round(float(config.base_hp) * act_config.boss_hp_multiplier)))
-		if act_config.boss_pattern_id != "":
-			config.pattern_id = act_config.boss_pattern_id
-		if act_config.boss_variant_policy != null:
-			config.variant_policy = act_config.boss_variant_policy
-			if act_config.boss_variant_chance_multiplier != 1.0:
-				config.variant_policy = _scaled_variant_policy(config.variant_policy, act_config.boss_variant_chance_multiplier)
-		elif config.variant_policy != null and act_config.variant_chance_multiplier != 1.0:
-			config.variant_policy = _scaled_variant_policy(config.variant_policy, act_config.variant_chance_multiplier)
-	elif is_elite:
-		config.base_hp = max(1, int(round(float(config.base_hp) * act_config.elite_hp_multiplier)))
-	if not is_boss and config.variant_policy != null and act_config.variant_chance_multiplier != 1.0:
-		config.variant_policy = _scaled_variant_policy(config.variant_policy, act_config.variant_chance_multiplier)
 
 func _get_encounter_gold_reward() -> int:
 	if active_act_config == null:
@@ -726,7 +698,7 @@ func _start_run() -> void:
 
 func _restart_run_same_seed() -> void:
 	if practice_mode:
-		App.start_practice(_practice_room_type, _practice_act_index, _practice_layout_id, _practice_floor_index)
+		App.start_practice(_practice_room_type, _practice_act_index, _practice_layout_id, _practice_floor_index, practice_board)
 	else:
 		App.start_new_run(run_seed, run.difficulty)
 
@@ -1057,11 +1029,14 @@ func _begin_encounter(is_elite: bool, is_boss: bool) -> void:
 	encounter_music = "elite" if is_elite else "combat"
 	if is_boss:
 		encounter_music = "boss%d" % clampi(active_act_config.act_index, 1, 3)
-	var config := encounter_manager.build_config_from_floor(run.floor_index, is_elite, is_boss)
-	_apply_act_config_to_encounter(config, is_elite, is_boss, active_act_config)
+	var kind: String = "boss" if is_boss else ("elite" if is_elite else "combat")
+	var config: EncounterConfig = encounter_manager.campaign_board(run.floor_index, kind, active_act_config, practice_mode)
 	playfield.set_act(active_act_config.act_index)
 	if practice_mode and _practice_layout_id != "":
 		config.pattern_id = _practice_layout_id
+	if practice_mode and practice_board != null:
+		config = practice_board
+	descend_on_miss = config.drops_on_miss()
 	current_pattern = config.pattern_id
 	encounter_speed_boost = config.speed_boost
 	info_label.text = "Practice" if practice_mode else ""
@@ -1139,7 +1114,7 @@ func _on_ball_lost(ball: Node) -> void:
 	if growth > 0:
 		readout.record("Ball dropped   +%d threat" % growth)
 	_update_labels()
-	if current_is_boss and encounter_manager:
+	if descend_on_miss and encounter_manager:
 		if encounter_manager.drop_bricks_one_row(paddle.position.y + BALL_SPAWN_OFFSET.y - 16.0):
 			App.play_boss_drop_sfx(boss_drop_player)
 	if combat.active_balls.is_empty():

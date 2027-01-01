@@ -12,6 +12,10 @@ Prereqs: Godot `4.5.1` (the project targets Godot `4.5`).
 - On Linux or macOS run `./start.sh`. Set `GODOT_BIN` to override detection. Linux players with a local export can use `./start.sh --release --windowed`.
 - On WSLg, the launcher checks PulseAudio before opening the game. If the service is unavailable or another ShatterShot window already has audio, the game starts silently and retries on the next launch. An explicit `--audio-driver` overrides this fallback.
 
+### Level editor
+
+Run `./level-editor.sh` on Linux, WSLg or macOS, or `level-editor.cmd` on Windows with Godot 4.5.1 on PATH as `godot` or set in `GODOT_BIN`. The [level editor guide](tools/level_editor/README.md) covers layouts, block tools, board rules and playtesting.
+
 ### Controls (Defaults)
 - Move paddle: `A/D` or `Left/Right`.
 - Precision move: hold `Ctrl` to slow paddle.

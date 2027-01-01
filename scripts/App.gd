@@ -216,8 +216,9 @@ func start_new_run(seed_value: int = 0, difficulty: int = 0) -> void:
 	run_instance.set_pending_seed(seed_value)
 	_enter_run()
 
-func start_practice(room_type: String, act_index: int, layout_id: String, floor_index: int = 1) -> void:
+func start_practice(room_type: String, act_index: int, layout_id: String, floor_index: int = 1, board: EncounterConfig = null) -> void:
 	_prepare_run()
+	run_instance.practice_board = board
 	run_instance.start_practice(room_type, act_index, layout_id, floor_index)
 	_enter_run()
 

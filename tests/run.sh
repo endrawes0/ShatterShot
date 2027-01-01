@@ -8,6 +8,8 @@ trap 'rm -rf "$work"' EXIT
 export XDG_DATA_HOME="$work/user"
 mkdir "$work/game"
 cp -R assets data scenes scripts themes project.godot export_presets.cfg "$work/game"
+mkdir "$work/game/tools"
+cp -R tools/level_editor "$work/game/tools/"
 cd "$work/game"
 
 check() {
@@ -26,11 +28,12 @@ check '' --import
 check 'Scene validation OK' --script res://scripts/validate_scenes.gd
 check 'Popup tests OK' --fixed-fps 60 --script "$root/tests/popups.gd"
 check 'Music tests OK' --script "$root/tests/music.gd"
-for suite in gameplay cards encounters save journey pilot; do
+for suite in gameplay cards encounters level_editor save journey pilot; do
   case "$suite" in
     gameplay) marker="Regression" ;;
     cards) marker="Card" ;;
     encounters) marker="Encounter" ;;
+    level_editor) marker="Level editor" ;;
     save) marker="Save" ;;
     journey) marker="Journey" ;;
     pilot) marker="Pilot" ;;
@@ -39,6 +42,19 @@ for suite in gameplay cards encounters save journey pilot; do
 done
 check 'Quit requested with a paused run' --script "$root/tests/quit.gd"
 check 'Quit requested with a paused run' --script "$root/tests/quit.gd" -- window
+# Use a known fixture in the isolated export project, leaving checkout data alone.
+mkdir -p data/campaign
+cat > data/campaign/act_1_combat_01.cfg <<'EOF'
+[board]
+pattern_id="grid"
+rows=1
+cols=1
+behavior="plain"
+descend=true
+roll_speed=false
+speed_boost=false
+cells={Vector2i(0, 0): {"hp": 37}}
+EOF
 for preset in Linux Windows macOS; do
   pack="$work/$preset.pck"
   check '' --export-pack "$preset" "$pack"
