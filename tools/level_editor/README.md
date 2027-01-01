@@ -12,6 +12,12 @@ Use **Replace layout** to rebuild the selected campaign level from one of the 17
 
 Change rows and columns and press **Resize board**. Shrinking removes cells outside the new bounds. Undo restores them.
 
+## Copy a level
+
+Click **Copy level** to capture the current board, including unsaved edits. Switch to the destination act, room type and fight, then click **Paste level**. The layout, blocks, board rule, descent and speed setting transfer together. Random rolls use the destination encounter’s probabilities.
+
+Paste is one undoable edit. Click **Save campaign** to write it. **Clear clipboard** cancels the copy without changing the board. Both actions return the button to **Copy level**.
+
 ## Edit blocks
 
 - **Select** a block to change it immediately and copy its properties to the brush. Click an empty cell to place a copy.
