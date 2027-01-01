@@ -48,7 +48,13 @@ func _ready() -> void:
 		_preview.call_deferred(args[1])
 		return
 	get_window().title = "ShatterShot  /  Level Editor"
+	get_window().mode = Window.MODE_WINDOWED
 	get_window().content_scale_size = Vector2i(1240, 780)
+	if DisplayServer.get_name() != "headless":
+		var usable: Rect2i = DisplayServer.screen_get_usable_rect(get_window().current_screen)
+		get_window().size = Vector2i(1240, 780).min(usable.size - Vector2i(40, 80))
+		get_window().move_to_center()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_window().min_size = Vector2i(930, 585)
 	get_window().close_requested.disconnect(App.request_quit)
 	get_window().close_requested.connect(func() -> void: _confirm_close())
@@ -57,6 +63,10 @@ func _ready() -> void:
 	manager.load_configs_from_dir(GameRun.ENCOUNTER_CONFIG_DIR)
 	manager.rng.randomize()
 	_build_ui()
+	var overlay: CanvasLayer = CanvasLayer.new()
+	overlay.layer = 1025
+	add_child(overlay)
+	overlay.add_child(preload("Pointer.gd").new())
 	_refresh_files()
 	_generate()
 
@@ -199,7 +209,7 @@ func _build_ui() -> void:
 	center.get_parent().size_flags_horizontal = EXPAND
 	var toolbar: HBoxContainer = _row(center)
 	mode = _choice(toolbar, ["Select", "Paint", "Erase"])
-	_label(toolbar, "Right-click to erase").size_flags_horizontal = EXPAND
+	_label(toolbar, "Right-click to erase   ·   F8 cursor").size_flags_horizontal = EXPAND
 	_button(toolbar, "Clear board", _clear)
 	grid.size_flags_vertical = EXPAND
 	center.add_child(grid)
@@ -436,10 +446,12 @@ func _play() -> void:
 	if ResourceSaver.save(level, path) != OK:
 		_message("Could not write preview.", true)
 		return
-	var args: PackedStringArray = ["--path", ProjectSettings.globalize_path("res://"), "--windowed"]
+	var args: PackedStringArray = ["--windowed", "--audio-driver", "Dummy"]
+	if OS.has_feature("editor"):
+		args.append_array(["--path", ProjectSettings.globalize_path("res://"), "res://tools/level_editor/Editor.tscn"])
 	# Keep WSLg on the same display and rendering backend as the editor.
 	if OS.has_feature("linux"):
 		args.append_array(["--display-driver", DisplayServer.get_name().to_lower(), "--rendering-method", RenderingServer.get_current_rendering_method()])
-	args.append_array(["--audio-driver", "Dummy", "res://tools/level_editor/Editor.tscn", "--", "preview", path])
+	args.append_array(["--", "preview", path])
 	var pid: int = OS.create_instance(args)
 	_message("Opening practice window…" if pid > 0 else "Could not start practice.", pid <= 0)

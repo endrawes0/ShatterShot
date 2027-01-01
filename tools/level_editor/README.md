@@ -40,3 +40,9 @@ Crosswind, Leviathan and Crown use the block special slot during play. The statu
 Enter a name and click **Save**. The status line shows the file path. **Saved levels → Open level** restores the exact blocks and rules. Use another name to keep both versions. The editor stores Godot resources under `user://levels/` in ShatterShot's local data directory. Only use trusted project resources.
 
 **Playtest** opens the current board in a separate, silent Practice window. Unsaved edits are included. Close the practice window to return to editing. Saved levels stay separate from campaign selection and the released game's files.
+
+## Native Windows build and pointer visibility
+
+From a Linux or WSL checkout with Godot 4.5.1 and its export templates installed, run `tools/level_editor/build-windows.sh arm64` for Windows on ARM or `tools/level_editor/build-windows.sh x86_64` for Intel and AMD PCs. The script stages the editor separately so the game keeps its normal startup scene. Copy **both** files from `builds/level-editor-<architecture>/` into one Windows folder and launch `ShatterShotEditor.exe`. This build runs without a Godot installation on Windows.
+
+Press **F8** to toggle a high-contrast ring around the mouse pointer. It starts enabled in WSL. The Windows and WSL versions have separate local libraries. Copy trusted level files between their respective `user://levels/` folders to share edits.
