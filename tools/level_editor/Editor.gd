@@ -80,7 +80,7 @@ func _ready() -> void:
 
 func _preview(path: String) -> void:
 	var board: EncounterConfig = load(path)
-	if board == null or Level.validate(board) != "":
+	if board == null or Campaign.validate(board) != "":
 		push_error("Cannot preview this level")
 		get_tree().quit(1)
 		return
@@ -192,7 +192,7 @@ func _build_ui() -> void:
 	source = _choice(left, patterns.map(func(key: String) -> String: return key.capitalize()))
 	_button(left, "Replace layout", _generate)
 	_label(left, "BOARD", MINT)
-	rule = _choice(left, Level.RULES.values())
+	rule = _choice(left, Campaign.RULES.values())
 	drop = _check(left, "Descend on ball loss")
 	boost = _choice(left, ["Speed boost · Random", "Speed boost · Off", "Speed boost · On"])
 	rows = _number(left, "Rows", 1, 10)
@@ -236,7 +236,7 @@ func _build_ui() -> void:
 	var pairs: GridContainer = GridContainer.new()
 	pairs.columns = 2
 	right.add_child(pairs)
-	for side: String in Level.SIDES:
+	for side: String in Campaign.SIDES:
 		shields[side] = _check(pairs, side.capitalize())
 		shields[side].toggled.connect(_fix_traits)
 	_label(right, "ARMOR", MINT)
@@ -344,7 +344,7 @@ func _generate() -> void:
 
 func _change_rule(index: int) -> void:
 	_record()
-	Level.set_rule(level, Level.RULES.keys()[index])
+	Level.set_rule(level, Campaign.RULES.keys()[index])
 	_refresh()
 
 func _clear() -> void:
@@ -404,7 +404,7 @@ func _edit_block(_value: Variant) -> void:
 		"roll_variants": random_traits.button_pressed, "hp": int(hp.value), "regen_on_drop": regen.value > 0, "regen_amount": int(regen.value),
 		"is_cursed": cursed.button_pressed, "shielded_sides": sides,
 		"core_cluster_id": int(group.value), "is_armor_core": core.button_pressed,
-		"core_locked": core.button_pressed, "badge": Level.BADGES[badge.selected]
+		"core_locked": core.button_pressed, "badge": Campaign.BADGES[badge.selected]
 	}
 	if random_traits.button_pressed:
 		for field: String in ["regen_on_drop", "regen_amount", "is_cursed", "shielded_sides"]:
@@ -419,7 +419,7 @@ func _refresh() -> void:
 	grid.queue_redraw()
 	undo.disabled = history.is_empty()
 	redo.disabled = future.is_empty()
-	rule.selected = Level.RULES.keys().find(level.behavior)
+	rule.selected = Campaign.RULES.keys().find(level.behavior)
 	kind.selected = ["combat", "elite", "boss"].find(level.encounter_kind)
 	drop.set_pressed_no_signal(level.descend)
 	boost.selected = 0 if level.roll_speed else (2 if level.speed_boost else 1)
@@ -434,7 +434,7 @@ func _refresh() -> void:
 	group.set_value_no_signal(brush.get("core_cluster_id", -1))
 	core.set_pressed_no_signal(brush.get("is_armor_core", false))
 	cursed.set_pressed_no_signal(brush.get("is_cursed", false))
-	badge.selected = Level.BADGES.find(brush.get("badge", ""))
+	badge.selected = Campaign.BADGES.find(brush.get("badge", ""))
 	for side: String in shields:
 		shields[side].set_pressed_no_signal(side in brush.get("shielded_sides", []))
 		shields[side].disabled = level.behavior in ["boss_act1", "boss_act2"]
@@ -442,7 +442,7 @@ func _refresh() -> void:
 	for block: Dictionary in level.cells.values():
 		total += block.hp
 	summary.text = "%s      •      %d blocks      •      %d HP" % [level.pattern_id.capitalize(), level.cells.size(), total]
-	var issue: String = Level.validate(level)
+	var issue: String = Campaign.validate(level)
 	_message(issue if issue != "" else "Ready   /   " + level.pattern_id.capitalize(), issue != "")
 
 func _message(message: String, warning: bool = false) -> void:
@@ -451,7 +451,7 @@ func _message(message: String, warning: bool = false) -> void:
 	get_window().title = "ShatterShot  /  Campaign Editor" + ("  *" if dirty else "")
 
 func _valid() -> bool:
-	var issue: String = Level.validate(level)
+	var issue: String = Campaign.validate(level)
 	if issue != "":
 		_message(issue, true)
 	return issue == ""

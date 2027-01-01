@@ -44,12 +44,27 @@ func _run() -> void:
 			var act: int = int(pattern.right(1)) if pattern.begins_with("boss") else 2
 			var kind: String = "boss" if pattern.begins_with("boss") else ("elite" if pattern.begins_with("elite") else "combat")
 			var config: EncounterConfig = model.open_campaign(manager, act, level_floor, kind, pattern)
-			_check(model.validate(config) == "", "Invalid preset " + pattern)
+			_check(manager.Campaign.validate(config) == "", "Invalid preset " + pattern)
 			_check(config.descend == config.is_boss, "Default descent " + pattern)
 			_check(ResourceSaver.save(config, "user://fixture.tres") == OK, "Write " + pattern)
 			var copy: EncounterConfig = ResourceLoader.load("user://fixture.tres", "", ResourceLoader.CACHE_MODE_IGNORE)
 			_check(config.cells == copy.cells, "Round trip " + pattern)
 	_check(editor.undo.disabled and editor.redo.disabled, "Fight changes reset edit history")
+	for act: int in [1, 2, 3]:
+		var boss: EncounterConfig = model.open_campaign(manager, act, 7, "boss", "ring")
+		_check(boss.behavior == "boss_act%d" % act and manager.Campaign.validate(boss) == "", "Ring keeps boss mechanics and cores")
+	var broken: EncounterConfig = editor.level.duplicate(true)
+	broken.cells[Vector2i.ZERO].badge = "1"
+	_check(manager.Campaign.validate(broken) != "", "Reject links without partners")
+	broken.cells[Vector2i.ZERO].badge = ""
+	broken.cells[Vector2i.ZERO].shielded_sides = ["top", "bottom", "left", "right"]
+	_check(manager.Campaign.validate(broken) != "", "Reject permanent four-sided shields")
+	broken.cells[Vector2i.ZERO] = {"hp": 1, "is_armor_core": true, "core_locked": true, "core_cluster_id": 1}
+	_check(manager.Campaign.validate(broken) != "", "Reject locked core without guards")
+	broken.cells[Vector2i.ZERO] = {"hp": 1, "shielded_sides": "left"}
+	var fallback: EncounterConfig = EncounterConfig.new()
+	_check(manager.Campaign.write(broken, manager.campaign_directory) == OK, "Create malformed fixture")
+	_check(manager.Campaign.read(fallback, manager.campaign_directory) == ERR_FILE_CORRUPT and fallback.cells.is_empty(), "Malformed traits leave generated fallback intact")
 	editor._clear()
 	editor.mode.selected = 1
 	editor._touch(Vector2i.ZERO, false, true)
